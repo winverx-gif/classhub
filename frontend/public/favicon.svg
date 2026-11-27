@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ClassHub">
+  <title>ClassHub</title>
+  <defs>
+    <linearGradient id="ch-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b88d8" />
+      <stop offset="1" stop-color="#005a9e" />
+    </linearGradient>
+  </defs>
+
+  <!-- 背景：圆角方块 -->
+  <rect width="512" height="512" rx="112" fill="url(#ch-bg)" />
+
+  <!-- 小组：四个小方块 -->
+  <g fill="#ffffff" fill-opacity="0.35">
+    <rect x="72" y="72" width="59" height="59" rx="14" />
+    <rect x="154" y="72" width="59" height="59" rx="14" />
+    <rect x="72" y="154" width="59" height="59" rx="14" />
+    <rect x="154" y="154" width="59" height="59" rx="14" />
+  </g>
+
+  <!-- 对勾 -->
+  <path
+    d="M174 287 L236 358 L369 184"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="77"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

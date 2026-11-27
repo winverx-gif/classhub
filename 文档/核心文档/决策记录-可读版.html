@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>决策记录</title>
+<style>
+  :root { --line:#e1dfdd; --muted:#605e5c; --blue:#0f6cbd; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#f3f2f1; font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif; color:#201f1e; line-height:1.75; }
+  .page { max-width: 900px; margin: 0 auto; background:#fff; padding: 40px 48px 64px; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  h2 { font-size: 20px; margin: 32px 0 10px; padding-bottom:6px; border-bottom:2px solid var(--blue); }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  h4 { font-size: 15px; margin: 18px 0 6px; }
+  p { margin: 8px 0; }
+  code { background:#f3f2f1; padding:1px 5px; border-radius:3px; font-family:Consolas,monospace; font-size:13px; }
+  table { border-collapse: collapse; width:100%; margin: 12px 0 18px; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:#f5faff; font-weight:700; }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  blockquote { margin: 14px 0; padding: 10px 16px; background:#fff9f0; border-left:4px solid #f7b52c; color:#3b3a39; }
+  blockquote p { margin: 4px 0; font-size: 14px; }
+  hr { border:none; border-top:1px solid var(--line); margin: 26px 0; }
+  .tip { color: var(--muted); font-size: 13px; }
+  @media print {
+    body { background:#fff; }
+    .page { max-width:none; padding:0; }
+    h2 { page-break-after: avoid; }
+    table, tr, blockquote { page-break-inside: avoid; }
+    @page { size: A4; margin: 14mm 12mm; }
+  }
+  @media (max-width: 640px) {
+    .page { padding: 20px 16px 40px; }
+    h1 { font-size: 22px; }
+    table { font-size: 13px; }
+  }
+</style>
+</head><body><div class="page">
+<h1>决策记录（为什么这么定）</h1>
+<blockquote>
+<p>这个文件回答的是「<strong>为什么</strong>」，不是「是什么」。</p>
+<p>每次有新决定，<strong>往下追加一条</strong>，写清「决定了什么 / 为什么 / 代价是什么」。</p>
+<p>记「为什么」的意义：半年后你会忘，而忘掉理由就会把已经想清楚的事重新想错一遍。</p>
+</blockquote>
+<hr />
+<h2>2026-09-18 ~ 09-21（第 1~11 批开发）</h2>
+<p><strong>1. 教师管理不做成权限码，改成按 <code>SUPER_ADMIN</code> 身份判断</strong></p>
+<ul>
+<li>理由：避免误把「改老师资料」这项能力开给同学。</li>
+<li>代价：权限面板里没有这一项，不够"统一"，但安全优先。</li>
+</ul>
+<p><strong>2. 权限判定在 service 层再判一次，不只在菜单上藏</strong></p>
+<ul>
+<li>理由：菜单藏起来的只是"看不见"，接口仍然能被直接调用。</li>
+<li>代价：代码重复一份判断逻辑。</li>
+</ul>
+<p><strong>3. 作业公告「一天只有一条」</strong></p>
+<ul>
+<li>做法：按科目覆盖式更新，公告正文用当天全部科目重拼，<strong>更新已有那条</strong>而不是新发。</li>
+<li>理由：一天发 5 条作业公告会把公告区刷满，同学看不到别的。</li>
+</ul>
+<p><strong>4. 加减分明细的可见范围</strong></p>
+<ul>
+<li>可见：本人 / 同组同学 / 小组长 / <code>score:manage</code> / <code>feedback:manage</code> / 超管；其他人 403。</li>
+<li>理由：积分员要对账、处理申诉。</li>
+<li>代价：可见面偏宽，<strong>以后可以再收紧</strong>（把积分员和 <code>feedback:manage</code> 去掉）。</li>
+</ul>
+<p><strong>5. 新枚举值一律追加在 enum 最后</strong></p>
+<ul>
+<li>理由：<strong>Postgres 不支持在 enum 中间插值</strong>。</li>
+<li>配套：界面顺序由 <code>ROLE_PRIORITY</code> 决定，<strong>前后端两份必须逐字一致</strong>。</li>
+</ul>
+<p><strong>6. 不装 <code>compression</code> 依赖，用 Node 自带 zlib</strong></p>
+<ul>
+<li>理由：少一个依赖少一个坑，功能一样。</li>
+<li>代价：自己写中间件（<code>src/middleware/compress.ts</code>，只压 &gt;1KB 的 JSON）。</li>
+</ul>
+<p><strong>7. 头像走短 URL 而非 base64</strong></p>
+<ul>
+<li>理由：原来排行榜一次要传约 1MB，而且<strong>完全无法缓存</strong>。</li>
+<li>做法：<code>avatarUrl</code> + <code>GET /api/avatars/:id/:hash</code>，<code>Cache-Control: immutable</code>，指纹变了 URL 才变。</li>
+</ul>
+<p><strong>8. 不换 Linux</strong></p>
+<ul>
+<li>理由：全套脚本、计划任务、RDP 都是 Windows 的，换系统等于全部重做。</li>
+</ul>
+<p><strong>9. 表结构统一 <code>prisma db push</code>，禁止 <code>migrate dev/reset</code></strong></p>
+<ul>
+<li>理由：本机没有 PostgreSQL（台式机），migrate 会失败；且 reset 会清库。</li>
+</ul>
+<p><strong>10. 排行榜 ID（昵称）单独一列；排名公开、明细受限</strong></p>
+<ul>
+<li>理由：排名是班级激励的一部分（公开有益），明细涉及隐私（受限）。</li>
+</ul>
+<hr />
+<h2>2026-09-23（本次会话：方向性决定）</h2>
+<p><strong>11. ❌ 不做论坛 / 聊天室</strong></p>
+<ul>
+<li>理由：<strong>实际日活只有 3~4 人</strong>，而论坛/聊天室带来的媒体存储、内容审核、隐私责任全套成本很高。</li>
+<li>代价：同学可能失望。</li>
+<li>结论：<strong>判断"不做"比判断"怎么做"更难，也更值钱。</strong></li>
+</ul>
+<p><strong>12. ❌ 不买新硬件（不买 NAS、不买洋垃圾 E5、不买 8T 机械盘）</strong></p>
+<ul>
+<li>理由：负载极低（CPU 1%、内存 3.7/13.9 GB）；<strong>唯一瓶颈是家宽上行（20~30 Mbps）</strong>，而瓶颈的解法是"让大文件不经过家里"，不是买更强的机器。</li>
+<li>反面意见（已讨论）：E5 洋垃圾单价的确实惠（E5-2680 v3 约 20 元、板 U 套 200 出头）、ECC REG 内存也便宜。</li>
+</ul>
+<p>  - <strong>但</strong>：X99 整机待机 60~90W vs 迷你主机 8~15W → 一年电费差约 290 元，<strong>1.5~2 年就吃掉硬件差价</strong>；再加噪音、体积、杂牌主板可靠性、无售后、BIOS 来电自启不确定。</p>
+<p>  - <strong>例外</strong>：若 2028 年毕业后改成「班级回忆冷存档 NAS」（不需要 24/7 开机），则 E5 + 多盘位 + ECC 才合理。<strong>退役后是"存档仓"，服役期不是。</strong></p>
+<p><strong>13. ✅ 媒体方案（若将来真做论坛/聊天室，照这个做）</strong></p>
+<ul>
+<li>图片 → <strong>Cloudflare R2</strong>（约 10 GB 免费 + 零出口费）；长视频 → <strong>B 站外链</strong>；本地只留压缩缩略图。</li>
+<li><strong>数据库永远只存 URL，不存二进制</strong> → 库保持在几 MB，备份永远轻量。</li>
+<li>理由：<strong>让大文件不经过家里的上行带宽</strong>。⚠️ Cloudflare 免费套餐条款对「大量视频/大文件」有限制，做前必须去核对 Self-Serve Subscription Agreement。</li>
+</ul>
+<p><strong>14. ✅ 审核方案（若将来真做）</strong></p>
+<ul>
+<li>分层：<strong>L1 敏感词库 + L2 nsfwjs 本地图片检测 + L4 人审队列/举报</strong>（全免费，覆盖约 80%）+ L3 云 API 做成<strong>可开关备用</strong>（分层降级送审，成本压到个位数元/月）。</li>
+<li>关键设计：内容加 <code>status</code> 字段（PENDING/APPROVED/REJECTED），<strong>先审后发、不阻塞发布</strong>。</li>
+<li>原则：<strong>AI 当筛子，人当法官</strong>；智能审核只降低概率，<strong>不能免责</strong>。</li>
+<li>若真做，<code>status</code> 字段必须在建表时就有，否则以后要迁数据。</li>
+</ul>
+<p><strong>15. ✅ 换盘计划（双十一）</strong></p>
+<ul>
+<li>姐姐送 <strong>WD Blue SN5100 1TB</strong> 换到笔记本；再自购一块<strong>机械盘</strong>做备份。</li>
+<li>注意：笔记本 5800H 的 M.2 是 <strong>PCIe 3.0</strong>，Gen4/Gen5 盘也只跑 Gen3 速度 → <strong>只为容量买，别为速度加价</strong>。</li>
+<li>换下来的 <strong>SN730 512G 装进 M.2 硬盘盒当离线副本</strong>（离线才能防勒索软件）。</li>
+<li>机械盘要<strong>平时不插、每周插一次做冷备</strong>，别 24 小时挂机。</li>
+</ul>
+<p><strong>16. ✅ 备份修复方向</strong></p>
+<ul>
+<li><code>backend\.env</code> 加一行 <code>PG_DUMP="D:\Program Files\PostgreSQL\18\bin\pg_dump.exe"</code>（脚本会读 <code>process.env.PG_DUMP</code>，<strong>不用改代码</strong>）。</li>
+</ul>
+<p><strong>17. ✅ 上下文管理（省 token + 抗遗忘）</strong></p>
+<ul>
+<li>在<strong>任务边界</strong>重开对话：做完一件事 → 写小结 → 新对话粘上小结。</li>
+<li>不为了省 token 频繁重开；日常闲聊随便聊。</li>
+<li><strong>结论必须落盘</strong>（本文件、<code>项目台账.md</code>），别只留在对话里——上下文压缩是有损且不可控的。</li>
+<li>省 token 的两条实操：<strong>别贴大段代码（给路径让 AI 自己读）</strong>、<strong>别让 AI 重复读同一堆文件</strong>。</li>
+</ul>
+<hr />
+<h2>2026-11-07 补记（三条边界，并进「不做清单」）</h2>
+<p><strong>18. ✅ 三条边界：20 元/月 · 不做论坛聊天室 · 2028 年 6 月退役</strong></p>
+<ul>
+<li><strong>每月 20 元额度</strong>：AI / 相关服务开销按月不超过 20 元（单位是<strong>元</strong>，不是 token；文档里也不换算成 token，问答时报「20 元/月」即可）。这条顺带成了拒绝新需求的理由。</li>
+<li><strong>不做论坛 / 聊天室</strong>：日活 3~4 人，而媒体存储、内容审核、隐私责任的全套成本远高于收益（见第 11 条；若将来真做，方案见第 13、14 条）。</li>
+<li><strong>2028 年 6 月退役</strong>：这站点跑到 2028 年 6 月（毕业）为止，之后只可能转为「班级回忆冷存档」才考虑 NAS（见第 12 条的例外）。</li>
+<li><strong>来源</strong>：<code>文档/对外说明/项目规划与决策.md</code> §5「关键决策」第 87 行的月额度约定 + <code>文档/对外说明/我说过的话.md</code>（站长原话：月额度 20 元、28 年 6 月退役）。</li>
+<li><strong>为什么补记</strong>：这三条此前只散落在对外说明与原话合集里，本文件漏了；而它是「提议任何新功能之前的第一道筛子」，必须和「不做清单」放在一起。</li>
+</ul>
+<p class="tip">本页由 <code>决策记录.md</code> 自动生成，可直接双击打开或打印成 PDF。</p>
+</div></body></html>

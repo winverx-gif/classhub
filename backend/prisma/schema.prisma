@@ -1,0 +1,383 @@
+// 班级小组积分管理系统 - 数据库模型
+// 生成客户端: npx prisma generate
+// 首次建表: npx prisma migrate dev --name init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN // 超级管理员：班主任 / 系统开发者（全部权限）
+  ADMIN // 普通管理员（班长）：公告、值日
+  SCORER // 积分员：只管小组加减分
+  ANNOUNCER // 课代表（全部科目）：普通 / 重要公告 + 布置全部 9 科作业（2026-09-21 已从界面隐藏，保留兼容）
+  DUTY_MANAGER // 值日安排人员：值日公告
+  GROUP_ADMIN // 小组长：只能改自己组的组名（原有角色，保留兼容）
+  USER // 普通学生
+  // —— 2026-09-21 新增：9 个科目的课代表（只能布置 / 修改自己那一科的作业）——
+  // ⚠️ 新枚举值一律追加在最后：Postgres 不支持在枚举中间插值，
+  //    界面上的显示顺序由 utils/permissions.ts 的 ROLE_PRIORITY 决定，不靠这里。
+  SUBJECT_REP_CHINESE // 语文课代表
+  SUBJECT_REP_MATH // 数学课代表
+  SUBJECT_REP_ENGLISH // 英语课代表
+  SUBJECT_REP_POLITICS // 政治课代表
+  SUBJECT_REP_HISTORY // 历史课代表
+  SUBJECT_REP_GEOGRAPHY // 地理课代表
+  SUBJECT_REP_PHYSICS // 物理课代表
+  SUBJECT_REP_CHEMISTRY // 化学课代表
+  SUBJECT_REP_BIOLOGY // 生物课代表
+}
+
+enum TeacherSubject {
+  CHINESE
+  MATH
+  ENGLISH
+  POLITICS
+  HISTORY
+  GEOGRAPHY
+  PHYSICS
+  CHEMISTRY
+  BIOLOGY
+  OTHER
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String // 姓名（默认用它登录）
+  studentId String   @unique // 学号（老师名单里的，仍可用于登录）
+  nickname  String?  @unique // 昵称 / ID（学生自己改，也用于登录）
+  avatar    String? // 头像（256x256 的 data URL 小图）
+  email     String? @unique // 邮箱（可选，绑定后才能用「邮箱验证码找回密码」）
+  password  String // bcrypt 哈希
+  // 登录版本号：每次登录 / 改密码 / 被管理员重置密码 都 +1。
+  // 凭证（JWT）里带着登录时的版本号，对不上就代表「已被别的设备顶替 / 密码已改」，直接 401
+  // —— 因此同一个账号同时只能有一台设备在线。
+  sessionVersion Int @default(0)
+  role      UserRole @default(USER) // 主身份：用于显示，取身份清单里权限最高的那个
+  roles     UserRole[] @default([]) // 全部身份：可同时是「小组长 + 超级管理员」，权限取并集
+  // 老师账号标记：true = 出现在「教师管理」里，false = 出现在「学生管理」里
+  // （老师不参与排名 / 小组 / 积分，所以单独一类；改资料里可随时勾选切换）
+  isTeacher Boolean  @default(false)
+  subject   TeacherSubject? // 任课科目（老师账号用，可空；用来生成默认姓名「语文老师」）
+  permissions String? // 额外权限（逗号分隔的权限代码，叠加在角色默认权限之上）
+  deniedPermissions String? // 被取消的权限（即使是角色自带的也不给）
+  groupId   Int?
+  createdAt DateTime @default(now())
+
+  group          Group?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  leadingGroups  Group[]        @relation("GroupLeader")
+  scoreRecords   ScoreRecord[]  @relation("ScoreUser")
+  operatedScores ScoreRecord[]  @relation("ScoreOperator")
+  announcements  Announcement[]
+  notifications  Notification[]
+  feedbacks      Feedback[]      @relation("FeedbackAuthor")
+  handledFeedbacks Feedback[]    @relation("FeedbackHandler")
+
+  @@index([groupId])
+  @@map("users")
+}
+
+model Group {
+  id        Int      @id @default(autoincrement())
+  name      String
+  avatar    String? // 小组头像（256×256 的 data URL 小图，由组长 / 管理员设置）
+  leaderId  Int?
+  createdAt DateTime @default(now())
+
+  leader      User?            @relation("GroupLeader", fields: [leaderId], references: [id], onDelete: SetNull)
+  members     User[]
+  scores      ScoreRecord[]
+  duties      DutyRecord[]
+  assignments DutyAssignment[]
+
+  @@map("groups")
+}
+
+// 反馈 / 意见 / 积分申诉
+model Feedback {
+  id            Int       @id @default(autoincrement())
+  userId        Int? // 提交人（匿名反馈时为 null）
+  kind          String // suggestion（意见建议）| bug（问题反馈）| appeal（积分申诉）
+  content       String
+  anonymous     Boolean   @default(false)
+  status        String    @default("pending") // pending | done | rejected
+  reply         String?
+  scoreRecordId Int? // 申诉时对应的积分记录 id
+  handledById   Int?
+  handledAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  user User? @relation("FeedbackAuthor", fields: [userId], references: [id], onDelete: SetNull)
+  // 2026-11-26：处理人（显示「谁回复的」，以前前端写死成「老师回复」）
+  handler User? @relation("FeedbackHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([userId])
+  @@map("feedbacks")
+}
+
+model ScoreRecord {
+  id         Int            @id @default(autoincrement())
+  userId     Int
+  groupId    Int
+  value      Int // 正数为加分，负数为减分
+  subject    TeacherSubject // 操作老师科目
+  reason     String
+  operatorId Int // 操作人（谁加的/减的）
+  createdAt  DateTime       @default(now())
+  archived   Boolean        @default(false) // 周一 17:00 归零后置为 true
+  weekStart  DateTime       @default(now()) // 所属周的周一日期，便于按周统计
+
+  user     User  @relation("ScoreUser", fields: [userId], references: [id], onDelete: Cascade)
+  group    Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  operator User  @relation("ScoreOperator", fields: [operatorId], references: [id])
+
+  @@index([groupId, archived])
+  @@index([userId, archived])
+  @@index([weekStart])
+  @@map("score_records")
+}
+
+model WeeklyArchive {
+  id        Int      @id @default(autoincrement())
+  weekStart DateTime // 该周周一日期
+  snapshot  Json // { groups: [{ name, total, members: [{ id, name, score }] }] }
+  createdAt DateTime @default(now())
+
+  @@unique([weekStart])
+  @@map("weekly_archives")
+}
+
+model Announcement {
+  id        Int      @id @default(autoincrement())
+  title     String
+  content   String
+  type      String   @default("normal") // "normal" | "important" | "duty"
+  createdAt DateTime @default(now())
+  authorId  Int
+
+  author User @relation(fields: [authorId], references: [id])
+
+  @@index([createdAt])
+  @@map("announcements")
+}
+
+// 值日安排（每人一行）：谁、干什么职务、哪几天晚留
+model DutyAssignment {
+  id         Int      @id @default(autoincrement())
+  groupId    Int
+  weekStart  DateTime // 该周周一
+  // ⚠️ 这里存的是**日历周次**（utils/constants.getWeekNumber），不是「开学第几周」。
+  //    界面上显示的周次一律用 getSemesterWeekNumber 现算，这列基本只当冗余，别拿它当显示口径。
+  weekNumber Int
+  location   String // indoor（室内）| outdoor（室外）
+  memberName String // 姓名
+  memberId   Int? // 对应系统里的学生账号（可为空）
+  dutyType   String? // 室内职务：扫地 / 拖地 / 抹面 / 自定义；室外为空
+  nightShift String? // 晚留：一、二 / 三、四 / 五 / 空
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([weekStart])
+  @@index([groupId, weekStart])
+  @@map("duty_assignments")
+}
+
+model DutyRecord {
+  id          Int      @id @default(autoincrement())
+  groupId     Int
+  weekNumber  Int // 日历周次（同 DutyAssignment.weekNumber；显示请用 getSemesterWeekNumber 现算）
+  startDate   DateTime // 值日生效日期（周一）
+  location    String // "indoor" 或 "outdoor"
+  dutyType    String? // 室内职务：扫地/拖地/抹面/其他
+  customDuty  String? // 自定义职务名称
+  nightShift1 String? // 一二晚留人员（逗号分隔两个名字）
+  nightShift2 String? // 三四晚留人员
+  nightShift3 String? // 五晚留人员
+  createdAt   DateTime @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, startDate, location])
+  @@index([startDate])
+  @@map("duty_records")
+}
+
+model Notification {
+  id             Int      @id @default(autoincrement())
+  userId         Int
+  message        String
+  type           String   @default("normal") // normal | important | duty | score
+  announcementId Int? // 关联的公告（点击通知可查看）
+  read           Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@index([announcementId])
+  @@map("notifications")
+}
+
+// 邮箱验证码：找回密码 / 绑定邮箱用（只存 bcrypt 哈希，不存明文）
+model EmailCode {
+  id        Int       @id @default(autoincrement())
+  email     String // 收件邮箱（小写）
+  purpose   String // reset（找回密码）| bind（绑定邮箱）
+  codeHash  String // 验证码的 bcrypt 哈希
+  userId    Int? // 对应账号：绑定时是当前用户，找回密码时是该邮箱的主人
+  attempts  Int       @default(0) // 已试错次数，超过上限就作废
+  expiresAt DateTime // 有效期（10 分钟）
+  usedAt    DateTime? // 用过之后填上时间，用过的就不再有效
+  createdAt DateTime  @default(now())
+
+  @@index([email, purpose])
+  @@index([expiresAt])
+  @@map("email_codes")
+}
+
+// 作业布置：按「日期 + 科目」一行一条（序号 + 内容）
+model Homework {
+  id        Int      @id @default(autoincrement())
+  date      DateTime // 哪天的作业（当天 00:00）
+  subject   String // 科目代码：CHINESE / MATH / ...（与积分科目共用一套）
+  content   String // 作业内容
+  sortOrder Int      @default(0) // 序号，从 1 开始
+  authorId  Int? // 谁**最初**布置的（课代表）；别人后来补 / 改不会改写它
+  // 2026-09-30 新增：最后改动这条作业的人。
+  // 用处：「作业汇总」里显示「由 <原始发布人> 发布 · 最后由 X 更新」
+  // （以前每次重新发布都把 authorId 改成当次的人，于是汇总里显示的是最后编辑的人）
+  updatedById Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+  @@map("homework")
+}
+
+// 键值配置表：值日轮换起始组、默认密码等
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+/// 加减分「常用事由」（可随时增、删、改、排序；积分员 / 班主任维护）
+/// 2026-09-21 新增：以前是写在前端常量里的，现在存数据库，在「积分管理 → 常用事由」里维护
+model ScoreReason {
+  id        Int      @id @default(autoincrement())
+  text      String   @unique
+  sortOrder Int      @default(0)
+  // 事由类型（2026-10-16 新增）：positive=积极（只能加分）/ negative=消极（只能扣分）
+  kind      String   @default("positive")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sortOrder])
+  @@map("score_reasons")
+}
+/// 网站更新日志（2026-11-25 新增，站长要求）
+/// 给同学看的「网站更新了什么」，由有「公告」权限的人在站内维护
+model ChangeLog {
+  id        Int      @id @default(autoincrement())
+  version   String // 显示用版本号 / 日期，如 "2026-11-25"
+  title     String
+  content   String // Markdown
+  published Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("change_logs")
+}
+
+/// ===== 自习室（Study With Miku 融合，2026-11-27 新增）=====
+/// 说明：这几张表都是「自习室」自己的数据，跟班级成绩 / 积分无关。
+/// 删掉它们只影响自习室（计时、待办、日历、聊天记录），不影响主站。
+
+/// 聊天室（当前只有一间：classhub；留这张表是为了以后能分房间）
+model ChatRoom {
+  id        String   @id
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("chat_rooms")
+}
+
+/// 聊天消息
+/// 主键用客户端生成的 id（前端的 clientId），所以「网络不好重发」不会变成两条
+model ChatMessage {
+  id         String    @id
+  roomId     String    @map("room_id")
+  userId     Int?      @map("user_id")
+  username   String
+  content    String
+  location   String    @default("")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  // 撤回 / 管理员删除：只打标记不真删，前端拿到 recalledAt 就显示「已撤回」
+  recalledAt DateTime? @map("recalled_at")
+  recalledBy Int?      @map("recalled_by")
+  recalledReason String @default("") @map("recalled_reason")
+
+  @@index([roomId, createdAt])
+  @@index([userId])
+  @@map("chat_messages")
+}
+
+/// 自习室个人资料（头像 / 昵称，聊天时显示）
+model StudyProfile {
+  userId    Int      @id @map("user_id")
+  avatarUrl String?  @map("avatar_url")
+  nickname  String?
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("study_profiles")
+}
+
+/// 自习室学习数据（番茄钟统计、待办、设置）
+/// revision 用来做「多端同时改」的冲突检测：前端带 expectedRevision 来写，对不上就 409
+model StudyData {
+  userId    Int      @id @map("user_id")
+  stats     Json     @default("{}")
+  todos     Json     @default("[]")
+  settings  Json     @default("{}")
+  revision  Int      @default(1)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("study_data")
+}
+
+/// 自习室日历（每天学了多久 + 学习计划）
+model StudyCalendar {
+  userId    Int      @id @map("user_id")
+  dailyLog  Json     @default("{}") @map("daily_log")
+  plans     Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("study_calendars")
+}
+
+/// 自习室封号 / 禁言（只封自习室，不影响公告、积分等主站功能）
+/// permanent = true 表示永久；否则按 until 到期自动解封
+model StudyBan {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  reason    String    @default("")
+  permanent Boolean   @default(false)
+  until     DateTime?
+  createdBy Int       @map("created_by")
+  createdAt DateTime  @default(now()) @map("created_at")
+  revokedAt DateTime? @map("revoked_at")
+
+  @@index([userId, revokedAt])
+  @@map("study_bans")
+}

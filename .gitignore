@@ -1,0 +1,42 @@
+# ===== 依赖 / 构建产物 =====
+node_modules/
+dist/
+build/
+coverage/
+frontend/dist/
+backend/dist/
+study/dist/
+
+# ===== 密钥 / 凭据（等同密码，绝对不能进仓库）=====
+.env
+.env.*
+!.env.example
+.cloudflared/
+
+# ===== 备份 / 数据库导出 =====
+backups/
+_db-backups/
+_backups/
+*.sql
+*.dump
+
+# ===== 待拷 U 盘的密钥副本（2026-11-27 加）=====
+_备份-密钥-待拷U盘/
+
+# ===== 大文件 / 归档 =====
+*.zip
+cloudflared.exe
+
+# ===== 上传的图片（公告 / 作业里的插图，不在数据库里）=====
+backend/uploads/
+
+# ===== 自习室素材（149MB，版权不在我们手里，2026-11-27 加）=====
+# 表情包 / MikuVoice / SpecialMusic / 更新图：只放在服务器上，不随代码分发
+study/public/
+
+# ===== 其它 =====
+*.log
+.DS_Store
+
+# 开源导出目录（脱敏副本，不进版本库）
+_opensource/
