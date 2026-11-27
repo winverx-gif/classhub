@@ -81,10 +81,41 @@ app.use(express.json({ limit: '8mb' }));
   /**
    * 自习室素材（2026-11-27）：上游代码里写的是根路径，例如 '/sticker/1.png'、
    * '/SpecialMusic/xxx.mp3'、'/1.mp4' —— 那是「public 目录挂在站点根上」的老习惯。
-   * 我们不想为了这个去改它几十处字符串（以后还要跟上游同步），
-   * 所以直接把 study/public 也挂到根路径上，两边都能访问到。
-   * （素材 149MB，不进 git，见 .gitignore）
+   *
+   * 素材 149MB，站点是家宽上行，扛不住全班同时看视频，所以：
+   *   1. 小文件（表情包 / 音乐 / 更新图 / 2.mp4 / 3.mp4）→ 302 到 jsDelivr（免费 CDN，缓存上游仓库）
+   *   2. 大文件（1.mp4，24MB 超过 jsDelivr 单文件 20MB 限制）→ 用本机那份
+   * 上游仓库是公开的，所以不涉及「再分发」素材。
+   * 想换 CDN 改环境变量 STUDY_ASSET_CDN 即可，代码不用动。
    */
+  /**
+   * 自习室素材（2026-11-27）—— 全部走 Cloudflare Pages 项目 `classhub-assets`：
+   *   /sticker/* /update/* /SpecialMusic/* /MikuVoice/*  +  /1.mp4 /2.mp4 /3.mp4
+   * 实测 1.mp4 下载 7.7 MB/s，不占家宽上行；本机 study/public 那份留作备份。
+   * 想换 CDN 设环境变量 STUDY_ASSET_CDN 即可（例如回退到 jsDelivr）。
+   */
+  const STUDY_ASSET_CDN = process.env.STUDY_ASSET_CDN || 'https://classhub-assets.pages.dev';
+
+  /** 把 '/SpecialMusic/06 - 雪の日.mp3' 这类路径按段编码（CDN 对空格 / 中文很敏感） */
+  const encodeAssetPath = (requestPath: string): string =>
+    requestPath
+      .split('/')
+      .map((segment) => encodeURIComponent(segment))
+      .join('/');
+
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    const requestPath = req.path;
+
+    const isVideo = /^\/[123]\.mp4$/.test(requestPath);
+    const isAssetDir = /^\/(sticker|update|SpecialMusic|MikuVoice)\//.test(requestPath);
+    if (!isVideo && !isAssetDir) return next();
+
+    // 浏览器 / Cloudflare 都能缓存这个跳转，避免每次都回源
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    return res.redirect(302, `${STUDY_ASSET_CDN}${encodeAssetPath(requestPath)}`);
+  });
+
   const studyPublic = path.join(__dirname, '..', '..', '..', 'study', 'public');
   if (fs.existsSync(studyPublic)) {
     app.use(
