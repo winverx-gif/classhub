@@ -293,7 +293,7 @@ import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from
 import { STICKER_IDS, getStickerId, getStickerUrl, buildStickerMessage } from '../data/stickers.js'
 import { parseMusicShareMessage, parseCountdownShareMessage, buildPicUrl } from '../data/musicShare.js'
 // 2026-11-27：封面地址也要用同一个 Meting 接口（原来读 VITE_METING_API，没配就裂图）
-import { METING_API } from '../services/meting.js'
+import { metingApiFor } from '../services/meting.js'
 import { buildReplyMessage, parseReplyMessage } from '../data/replyMessage.js'
 import { getCountdownDays } from '../composables/useCountdown.js'
 import { useGeoLocation } from '../composables/useGeoLocation.js'
@@ -423,7 +423,7 @@ const getCountdownText = (content) => {
   return `已过 ${-days} 天 · ${c.date}`
 }
 
-const getMusicCover = (share) => buildPicUrl(METING_API, share.platform, share.cover)
+const getMusicCover = (share) => buildPicUrl(metingApiFor(share.platform), share.platform, share.cover)
 
 const onMusicShareClick = (share) => {
   if (typeof props.onPlaySharedSong === 'function') {

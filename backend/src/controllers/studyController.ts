@@ -198,6 +198,49 @@ export const getMeting = asyncHandler(async (req: Request, res: Response) => {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw ApiError.badRequest('歌曲 / 歌单 ID 格式不对');
 
   try {
+    /**
+     * 网易云音频地址（2026-11-28 定稿：**实时解析 + 302 跳转**）
+     *
+     * 为什么不是代理转发：音频走家宽上行太费（一首 4~8MB），同学一多会拖慢整个站。
+     * 为什么不是直接用公共实例的直链：那是带 vkey 的，20 分钟就过期，
+     * 歌单缓存久了再点就失效，浏览器还可能把时长算错（表现为「一打开就在结尾播几秒」）。
+     *
+     * 所以：每次播放 → 后端实时向公共实例要一次新鲜地址 → 302 给浏览器 → 浏览器直连 CDN。
+     * 好处：不占家宽、地址不过期、CDN 原生支持 Range（能拖进度条）。
+     * 响应不缓存（no-store），避免浏览器拿着上一个过期地址。
+     */
+    if (type === 'proxy') {
+      const upstreamBase =
+        process.env.STUDY_NETEASE_PROXY_BASE || 'https://api.qijieya.cn/meting/';
+      const params = `?server=${encodeURIComponent(server)}&type=url&id=${encodeURIComponent(id)}&br=${br}`;
+
+      const upstream = await fetch(`${upstreamBase}${params}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        redirect: 'follow',
+      });
+
+      // 立刻释放上游连接，只留一个地址
+      try {
+        await upstream.body?.cancel();
+      } catch {
+        /* 忽略 */
+      }
+
+      if (!upstream.ok) {
+        res.status(502).json({ success: false, message: `音频源返回 ${upstream.status}` });
+        return;
+      }
+
+      const finalUrl = upstream.url;
+      if (!finalUrl || !/^https?:\/\//.test(finalUrl)) {
+        res.status(404).json({ success: false, message: '这首歌暂时取不到音频' });
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.redirect(302, finalUrl);
+      return;
+    }
     if (type === 'url') {
       const url = await metingService.getSongUrl(server, id, br);
       if (!url) {

@@ -265,6 +265,17 @@ export function useStudySync({ onDataMerged } = {}) {
         }
     }
 
+    /**
+     * 标记为「已同步」（2026-11-28 加）
+     * 有些情况下不需要真的上传：比如本地和云端都没有学习数据，
+     * 或者合并后和云端一模一样。以前这些分支直接 return，状态停在 idle，
+     * 面板就一直显示「未同步」，但顶部 toast 又说同步完成 —— 自相矛盾。
+     */
+    const markSynced = () => {
+        syncStatus.value = 'done'
+        lastSyncTime.value = new Date()
+    }
+
     const syncOnLogin = async (localStats, localTodos, localSettings) => {
         const remoteData = await fetchRemoteData()
 
@@ -279,6 +290,8 @@ export function useStudySync({ onDataMerged } = {}) {
         const remoteHasData = remoteStats.totalStudyTime > 0 || remoteStats.totalPomodoros > 0 || remoteTodos.length > 0
 
         if (!localHasData && !remoteHasData) {
+            // 两边都空，也算对齐了
+            markSynced()
             return { autoMerged: false }
         }
 
@@ -288,6 +301,7 @@ export function useStudySync({ onDataMerged } = {}) {
         }
 
         if (!localHasData && remoteHasData) {
+            markSynced()
             return { autoMerged: true, applyRemote: remoteData }
         }
 
@@ -303,6 +317,9 @@ export function useStudySync({ onDataMerged } = {}) {
         )
         if (changed) {
             await pushData(merged.stats, merged.todos, merged.settings)
+        } else {
+            // 合并完和云端一样，不用上传，但也算同步过了
+            markSynced()
         }
         return { autoMerged: true, applyRemote: merged }
     }

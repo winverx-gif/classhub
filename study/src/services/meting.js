@@ -1,9 +1,18 @@
 // Modified for ClassHub (2026-11-27~28) - see MODIFICATIONS.md in this folder
-// 融合后（2026-11-27）：没配 VITE_METING_API 就用上游同一套公共 Meting 接口，
-// 保证「选平台 + 输歌单 ID」直接能听（VIP 曲目也靠它解）。
-// 2026-11-28：改走**我们自己的后端**（backend/src/services/metingService.ts），
-// 不再依赖第三方公共实例（那些对 QQ 音乐一律返回空）。
-const METING_API = import.meta.env.VITE_METING_API || '/api/study/meting'
+// 音乐接口（2026-11-28 定版：**按平台分流**）
+//
+//   · 网易云 → 公共 Meting 实例（站长选择：那边对 VIP 曲目有处理，能听全曲）
+//   · QQ 音乐 → 我们自建的 `/api/study/meting`（公共实例对 QQ 一律返回空，自建才正常）
+//
+// 换地址不用改代码：构建时设 VITE_METING_API_NETEASE / VITE_METING_API 即可。
+const PUBLIC_METING_API = import.meta.env.VITE_METING_API_NETEASE || 'https://api.qijieya.cn/meting/'
+const SELF_METING_API = import.meta.env.VITE_METING_API || '/api/study/meting'
+
+/** 按平台挑接口地址 */
+export const metingApiFor = (platform) => (platform === 'netease' ? PUBLIC_METING_API : SELF_METING_API)
+
+/** 兼容旧用法（默认值 = 网易云走的那条） */
+const METING_API = PUBLIC_METING_API
 const DEFAULT_PLAYLIST_ID = '17543418420'
 const DEFAULT_BITRATE = '2000'
 import { songNameMap } from '../data/songNameMap.js'
@@ -31,12 +40,27 @@ const defuseHtml = (value) => String(value ?? '')
   .replace(/>/g, '＞')
   .replace(/"/g, '＂')
 
-const normalizeSongs = (data, id) => data.map(song => {
+/**
+ * 网易云的音频地址改走我们自己的代理（2026-11-28）
+ *
+ * 公共实例给的是「带 vkey 的直链」，20 分钟就过期；而且跨域 302 之后
+ * 浏览器对 Range / 时长的处理时好时坏，同学反馈「一打开就从结尾播几秒、下一首也跳结尾」。
+ * 改成 `/api/study/meting?type=proxy`：每次播放由后端实时解析一次并按 Range 透传，
+ * 地址永远新鲜、支持拖动进度条。代价是音频流量走家宽上行（一首 4~8MB）。
+ */
+const toPlayableUrl = (rawUrl, platform, bitrate) => {
+  if (!rawUrl || platform !== 'netease') return rawUrl
+  const matched = /[?&]id=([^&]+)/.exec(rawUrl)
+  if (!matched) return rawUrl
+  return `/api/study/meting?server=netease&type=proxy&id=${encodeURIComponent(matched[1])}&br=${bitrate}`
+}
+
+const normalizeSongs = (data, id, platform, bitrate) => data.map(song => {
   const originalName = song.title || song.name
   return {
     name: defuseHtml(mapSongName(originalName, id)),
     artist: defuseHtml(song.author || song.artist || ''),
-    url: song.url,
+    url: toPlayableUrl(song.url, platform, bitrate),
     cover: song.pic || song.cover,
     lrc: song.lrc ? defuseHtml(song.lrc) : song.lrc
   }
@@ -44,11 +68,11 @@ const normalizeSongs = (data, id) => data.map(song => {
 
 export const fetchPlaylist = async (server = 'netease', id = DEFAULT_PLAYLIST_ID, bitrate = DEFAULT_BITRATE) => {
   try {
-    const response = await fetch(buildPlaylistUrl(METING_API, server, id, bitrate))
+    const response = await fetch(buildPlaylistUrl(metingApiFor(server), server, id, bitrate))
     if (!response.ok) return []
     const data = await response.json()
     if (!Array.isArray(data) || data.length === 0) return []
-    return normalizeSongs(data, id)
+    return normalizeSongs(data, id, server, bitrate)
   } catch (error) {
     console.error(`Meting API 错误:`, error)
     return []
