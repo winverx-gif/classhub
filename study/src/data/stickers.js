@@ -1,4 +1,6 @@
-export const STICKER_BASE_URL = '/sticker'
+// Modified for ClassHub (2026-11-27~28) - see MODIFICATIONS.md in this folder
+import { ASSET_BASE } from './assetBase.js'
+export const STICKER_BASE_URL = `${ASSET_BASE}/sticker`
 export const STICKER_FILES = {
   1: 'webp',
   2: 'webp',

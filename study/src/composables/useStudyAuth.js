@@ -1,3 +1,4 @@
+// Modified for ClassHub (2026-11-27~28) - see MODIFICATIONS.md in this folder
 import { ref, computed, onMounted } from 'vue'
 
 /**
@@ -73,7 +74,8 @@ export function useStudyAuth() {
       const result = await res.json()
       const user = result?.data?.user ?? result?.data ?? null
       if (user) {
-        username.value = user.name || user.nickname || ''
+        // 2026-11-27：自习室显示昵称；没设昵称才用真名
+        username.value = (user.nickname && String(user.nickname).trim()) || user.name || ''
         userId.value = String(user.id ?? tokenId() ?? '')
       }
       return user

@@ -2,12 +2,27 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // 统一的代理配置：开发(dev) 与 预览(preview) 都用它，保证 /api 与 /socket.io 同源转发到后端
-const proxy = {
-  '/api': { target: 'http://localhost:3001', changeOrigin: true, ws: true },
-  '/socket.io': { target: 'http://localhost:3001', changeOrigin: true, ws: true },
+const BACKEND = 'http://localhost:3001';
+
+const proxy: Record<string, { target: string; changeOrigin?: boolean; ws?: boolean }> = {
+  '/api': { target: BACKEND, changeOrigin: true, ws: true },
+  '/socket.io': { target: BACKEND, changeOrigin: true, ws: true },
   // 自习室（2026-11-27）：Vue 子应用由后端托管，聊天用原生 WebSocket（/study/ws）
-  '/study': { target: 'http://localhost:3001', changeOrigin: true, ws: true },
+  '/study': { target: BACKEND, changeOrigin: true, ws: true },
 };
+
+/**
+ * 自习室素材（2026-11-27 第二次修）：
+ * 自习室页面里写的是根路径 `/1.mp4`、`/sticker/x.webp`、`/SpecialMusic/x.mp3`。
+ * 站点根目录是 vite preview 在管，它会把这些“不存在的路径”当成 SPA 路由、回 index.html（text/html），
+ * 视频和图片就全黑了。所以必须转发给后端，由后端 302 到 Cloudflare Pages。
+ */
+['/sticker', '/update', '/SpecialMusic', '/MikuVoice'].forEach((prefix) => {
+  proxy[prefix] = { target: BACKEND, changeOrigin: true };
+});
+['/1.mp4', '/2.mp4', '/3.mp4'].forEach((file) => {
+  proxy[file] = { target: BACKEND, changeOrigin: true };
+});
 
 export default defineConfig({
   plugins: [react()],

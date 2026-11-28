@@ -4,6 +4,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import prisma from '../utils/prisma';
 import { verifyToken } from '../utils/jwt';
 import { assertSessionActive } from '../middleware/auth';
+import { setStudyOnlineUsers } from './index';
+import { isUsingDefaultPassword } from '../services/authService';
 import { getCapabilities, resolveRoles } from '../utils/permissions';
 import {
   CHAT_ROOM_ID,
@@ -81,14 +83,42 @@ const broadcast = (payload: unknown): void => {
   });
 };
 
+/**
+ * 在线人数（2026-11-27 改口径）
+ * 原来按「连接数」算：一个人开两个标签页就算 2 人，跟主站的「在线 1」对不上。
+ * 现在跟主站一致：**登录用户按人去重**；游客（没登录的连接）才算人头。
+ */
+const computePresence = () => {
+  const userIds = new Set<number>();
+  let guests = 0;
+  let adminOnline = false;
+
+  sessions.forEach(({ meta }) => {
+    if (meta.userId) {
+      userIds.add(meta.userId);
+      if (meta.canModerate) adminOnline = true;
+    } else {
+      guests += 1;
+    }
+  });
+
+  return { count: userIds.size + guests, adminOnline };
+};
+
 /** 让「在线人数 / 谁在线」变化广播出去 */
 const broadcastPresence = (): void => {
-  const online = sessions.size;
+  const { count, adminOnline } = computePresence();
+
+  // 2026-11-27：把自习室的在线名单推给主站，主站顶部「在线 N」= 两边合并去重
+  const ids = Array.from(
+    new Set(Array.from(sessions).map((item) => item.meta.userId).filter((id): id is number => typeof id === 'number')),
+  );
+  setStudyOnlineUsers(ids);
   sessions.forEach(({ socket, meta }) => {
     sendJson(socket, {
       type: 'count',
-      count: online,
-      adminOnline: Array.from(sessions).some((item) => item.meta.canModerate),
+      count,
+      adminOnline,
       selfAdmin: meta.canModerate,
       selfUserId: meta.userId,
     });
@@ -105,6 +135,10 @@ const resolveIdentity = async (token: string) => {
     select: {
       id: true,
       name: true,
+      // 2026-11-27：还在用初始密码的账号不许进自习室（主站有 passwordGate 拦，WS 不走那层）
+      password: true,
+      // 2026-11-27：自习室里显示的是「昵称」，没设昵称才退回真名
+      nickname: true,
       role: true,
       roles: true,
       permissions: true,
@@ -112,6 +146,7 @@ const resolveIdentity = async (token: string) => {
     },
   });
   if (!user) return null;
+  if (user.password && isUsingDefaultPassword(user.password)) return null;
 
   const roles = resolveRoles(user);
   const capabilities = getCapabilities(
@@ -122,7 +157,7 @@ const resolveIdentity = async (token: string) => {
 
   return {
     userId: user.id,
-    username: user.name,
+    username: user.nickname?.trim() || user.name,
     canModerate: capabilities.includes('study:moderate'),
   };
 };
@@ -218,7 +253,7 @@ const handleAuth = async (session: Session, token: unknown): Promise<void> => {
   try {
     const identity = await resolveIdentity(String(token ?? ''));
     if (!identity) {
-      sendJson(socket, { type: 'error', code: 'unauthorized', message: '登录已失效' });
+      sendJson(socket, { type: 'error', code: 'unauthorized', message: '登录无效，或你还在用初始密码——请先回主站改成自己的密码' });
       return;
     }
     session.meta = {
@@ -248,7 +283,7 @@ const handleAuth = async (session: Session, token: unknown): Promise<void> => {
       });
     }
   } catch {
-    sendJson(socket, { type: 'error', code: 'unauthorized', message: '登录已失效，请重新登录' });
+    sendJson(socket, { type: 'error', code: 'unauthorized', message: '登录无效，或你还在用初始密码——请先回主站改成自己的密码' });
   }
 };
 
@@ -378,4 +413,5 @@ export const initStudyChat = (httpServer: HttpServer): void => {
 };
 
 /** 供 HTTP 接口使用：当前在线人数（不区分登录与否） */
-export const getStudyOnlineCount = (): number => sessions.size;
+/** 自习室当前在线人数（和界面口径一致：登录用户去重） */
+export const getStudyOnlineCount = (): number => computePresence().count;

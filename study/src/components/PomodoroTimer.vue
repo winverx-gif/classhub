@@ -1,3 +1,4 @@
+<!-- Modified for ClassHub (2026-11-27~28) - see MODIFICATIONS.md in this folder -->
 <template>
   <div>
     <div class="pomodoro-floating-ui">
@@ -282,10 +283,27 @@
                   <template v-else>
                     <div class="user-info">
                       <div class="user-profile-row">
-                        <img class="user-avatar" :src="currentUserAvatar" alt="头像" loading="lazy" decoding="async" referrerpolicy="no-referrer" @error="(e) => e.target.src = '/favicon.svg'" />
+                        <!-- 有头像就显示图片，没有就显示昵称首字（不再拿 favicon 当头像） -->
+                        <img
+                          v-if="currentUserAvatar"
+                          class="user-avatar"
+                          :src="currentUserAvatar"
+                          alt="头像"
+                          loading="lazy"
+                          decoding="async"
+                          referrerpolicy="no-referrer"
+                          @error="onUserAvatarError"
+                        />
+                        <div
+                          v-else
+                          class="user-avatar user-avatar-fallback"
+                          :style="{ background: avatarFallbackColor }"
+                          aria-hidden="true"
+                        >{{ avatarInitial }}</div>
                         <div class="user-profile-text">
                           <span class="user-display-name">{{ currentDisplayName }}</span>
-                          <a class="user-edit-link" href="https://mikumod.com/settings" target="_blank" rel="noopener noreferrer">修改</a>
+                          <!-- 2026-11-27：改成跳 ClassHub 个人中心（原来链到上游 mikumod.com） -->
+                          <a class="user-edit-link" :href="classhubProfileUrl" target="_blank" rel="noopener noreferrer">修改</a>
                         </div>
                       </div>
                       <div class="sync-status">
@@ -293,7 +311,7 @@
                         <span class="sync-status-text">{{ syncStatusText }}</span>
                       </div>
                     </div>
-                    <p class="user-profile-hint">修改后需要一定时间才显示</p>
+                    <p class="user-profile-hint">昵称 / 头像在「个人中心」改，改完回来自习室刷新一下</p>
                     <div class="sync-actions">
                       <button class="action-btn sync-btn" @click="manualSync" :disabled="syncStatus === 'syncing'">数据同步</button>
                       <button class="action-btn logout-btn" @click="logout">退出登录</button>
@@ -355,6 +373,7 @@
                   @popout="openChatPopout"
                   @login="login"
                   @recall="onRecallMessage"
+                  @delete="onDeleteMessage"
                   @ban="onBanUser"
                 />
               </div>
@@ -370,11 +389,11 @@
 
               <div v-else-if="currentTab === 'about'" class="about-container">
                 <div class="about-content">
-                  <p>1.StudyWithMiku是一个基于STUDYWITHMIKU企划的免费开源沉浸式学习陪伴网站</p>
-                  <p>2.项目代码在github开源，欢迎点上star！</p>
-                  <p>3.项目部署网址：study.mikumod.com</p>
-                  <p>4.希望你可以喜欢！在悠闲的音乐里和初音一起学习吧~</p>
-                  <p>5.欢迎加入吹水聊天QQ群：<span class="qq-num" @click="copyQQGroup" title="点击复制">000000000</span>（点击复制）</p>
+                  <p>1. 本自习室基于开源项目 Study With Miku（GPL-3.0）改造，由站长自己部署和维护</p>
+                  <p>2. 登录直接用班级网站（ClassHub）的账号，不用另外注册</p>
+                  <p>3. 地址：classhub.example.com/study（从班级网站侧边栏「工具 → 自习室」进）</p>
+                  <p>4. 在悠闲的音乐里和初音一起学习吧~</p>
+                  <p>5. 有 bug 或者想加功能，去班级网站的「反馈」页提</p>
                 </div>
                 <div class="runtime-display">
                   <div class="runtime-label">网站已运行</div>
@@ -390,17 +409,26 @@
                   </div>
                 </div>
                 <div class="about-links">
+                  <!-- 2026-11-27：改成「原项目 / 本项目」两套，别再指错地方 -->
                   <a href="https://github.com/shshouse/StudyWithMiku" target="_blank" rel="noopener noreferrer" class="about-link">
                     <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
-                    <span>GitHub仓库</span>
+                    <span>原项目仓库</span>
                   </a>
-                  <a href="https://mikumod.com" target="_blank" rel="noopener noreferrer" class="about-link">
-                    <img class="about-link-icon-img" src="https://mikumod.com/favicon.ico" alt="" loading="lazy" referrerpolicy="no-referrer" @error="(e) => e.target.style.visibility = 'hidden'" />
-                    <span>MikuMod主站</span>
+                  <a href="https://github.com/user-gif/classhub" target="_blank" rel="noopener noreferrer" class="about-link">
+                    <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+                    <span>本项目仓库</span>
+                  </a>
+                  <a href="https://classhub.example.com" target="_blank" rel="noopener noreferrer" class="about-link">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+                    <span>ClassHub主站</span>
                   </a>
                   <a href="https://space.bilibili.com/309820452" target="_blank" rel="noopener noreferrer" class="about-link">
                     <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l2.853-2.747c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.391.551.391.907 0 .355-.124.657-.373.906zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373z"/></svg>
-                    <span>站长B站！</span>
+                    <span>原开发者B站</span>
+                  </a>
+                  <a href="https://space.bilibili.com/615809912" target="_blank" rel="noopener noreferrer" class="about-link">
+                    <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l2.853-2.747c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.391.551.391.907 0 .355-.124.657-.373.906zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373z"/></svg>
+                    <span>站长B站</span>
                   </a>
                   <a href="https://study.wenqi.icu" target="_blank" rel="noopener noreferrer" class="about-link">
                     <img class="about-link-icon-img" src="https://study.wenqi.icu/icon.png" alt="" loading="lazy" referrerpolicy="no-referrer" @error="(e) => e.target.style.visibility = 'hidden'" />
@@ -470,6 +498,7 @@
     @close="closeChatPopout"
     @login="login"
     @recall="onRecallMessage"
+    @delete="onDeleteMessage"
     @ban="onBanUser"
     @ui-enter="onUIMouseEnter"
     @ui-leave="onUIMouseLeave"
@@ -547,6 +576,7 @@
   import { useStudySync } from '../composables/useStudySync.js'
   import { useCalendar } from '../composables/useCalendar.js'
   import { useUserProfiles } from '../composables/useUserProfiles.js'
+import { extractPlaylistId } from '../utils/playlistId.js'
 
 const UPDATE_READ_KEY = 'last_read_update'
 const PLAYLIST_READ_KEY = 'last_read_playlist'
@@ -622,15 +652,26 @@ onMounted(() => {
   void loadStudyState()
 })
 
-/** 撤回自己的消息 / 管理员删除任何消息 */
+/** 撤回自己的消息（所有人一样：2 分钟内） */
 const onRecallMessage = async (message) => {
   if (!message?.id) return
   if (!window.confirm('撤回这条消息？（撤回后聊天记录里会显示「已撤回」）')) return
+  await submitRecall(message, false)
+}
+
+/** 管理员删除任何人的消息（不受 2 分钟限制） */
+const onDeleteMessage = async (message) => {
+  if (!message?.id) return
+  if (!window.confirm('删除这条消息？（管理员操作，对方会看到「管理员已删除这条消息」）')) return
+  await submitRecall(message, true)
+}
+
+const submitRecall = async (message, asModerator) => {
   try {
     const res = await fetch(`/api/study/messages/${encodeURIComponent(message.id)}/recall`, {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: '{}',
+      body: JSON.stringify(asModerator ? { asModerator: true, reason: '管理员删除' } : {}),
     })
     const result = await res.json().catch(() => ({}))
     if (!res.ok) {
@@ -678,7 +719,7 @@ const submitBan = async () => {
     banSubmitting.value = false
   }
 }
-const { profiles: userProfiles, ensureProfiles } = useUserProfiles()
+const { profiles: userProfiles, ensureProfiles, refreshProfiles } = useUserProfiles()
 const { playlistId, platform, bitrate, applyCustomPlaylist, resetToLocal, songs, customPlaylists, addCustomPlaylist, removeCustomPlaylist, DEFAULT_PLAYLIST_ID, PLATFORMS, BITRATE_OPTIONS, setBitrate } = useMusic()
 const { syncStatus, lastSyncTime, fetchRemoteData, syncOnLogin, pushCalendar, fetchCalendar, pushAll } = useStudySync({
   onDataMerged: (data) => applyRemoteData(data),
@@ -751,17 +792,37 @@ const currentUserProfile = computed(() => {
   if (!isLoggedIn.value || !userId.value) return null
   return userProfiles[userId.value] || null
 })
-const currentUserAvatar = computed(() => {
-  const p = currentUserProfile.value
-  return p?.avatar_url || '/favicon.svg'
-})
+/** 头像：只有主站真的设过头像才有地址；没有就返回空，模板里会退化成「首字圆圈」 */
+const currentUserAvatar = computed(() => currentUserProfile.value?.avatar_url || '')
 const currentDisplayName = computed(() => {
   const p = currentUserProfile.value
   return (p?.username || username.value || '').trim() || '游客'
 })
+/** 昵称首字（没有头像时代替图片） */
+const avatarInitial = computed(() => {
+  const name = currentDisplayName.value
+  return name ? name.slice(0, 1).toUpperCase() : '?'
+})
+/** 首字头像的底色：按昵称算一个稳定的颜色，同一个人每次都是同一个色 */
+const avatarFallbackColor = computed(() => {
+  const palette = ['#39c5bb', '#5b8ff9', '#f6bd16', '#f2637b', '#9270ca', '#5ad8a6', '#65789b']
+  const name = currentDisplayName.value
+  let hash = 0
+  for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) % 9973
+  return palette[hash % palette.length]
+})
+/** 主站个人中心（原来的「修改」链到上游 mikumod.com，同学点了会跑到别人站点去） */
+const classhubProfileUrl = '/profile'
+const onUserAvatarError = (event) => {
+  // 图片挂了（比如主站刚换头像、URL 变了）就退回首字圆圈
+  const img = event?.target
+  if (img) img.style.display = 'none'
+}
 
 watch([isLoggedIn, userId], ([loggedIn, uid]) => {
-  if (loggedIn && uid) ensureProfiles([uid])
+  // 2026-11-27：进自习室时**强制刷新自己的资料**（忽略缓存），
+  // 同学刚在主站换了头像 / 昵称，进来就能看到，不用等缓存过期
+  if (loggedIn && uid) refreshProfiles([uid])
 }, { immediate: true })
 const dismissSessionExpired = () => {
   clearSessionExpired()
@@ -1019,8 +1080,21 @@ const formatStudyTime = (seconds) => { const h = Math.floor(seconds / 3600); con
 
 const refreshPlayerList = () => { const ap = getAPlayerInstance(); if (ap) { ap.list.clear(); ap.list.add(songs.value) } }
 const applyPlaylist = async () => {
-  const id = inputPlaylistId.value.trim()
-  if (!id) return
+  const raw = inputPlaylistId.value.trim()
+  if (!raw) return
+
+  // 2026-11-27：允许直接粘整条分享链接 —— 自动抠出 ID，并按域名把平台选对
+  const parsed = extractPlaylistId(raw)
+  if (!parsed.id) {
+    triggerSyncToastText('没找到歌单 ID', '试试只填纯数字，或粘贴整条分享链接')
+    return
+  }
+  if (parsed.platform && parsed.platform !== selectedPlatform.value) {
+    selectedPlatform.value = parsed.platform
+  }
+  inputPlaylistId.value = parsed.id
+
+  const id = parsed.id
   const p = selectedPlatform.value
   const ok = await applyCustomPlaylist(p, id)
   if (ok === null) return
@@ -1175,7 +1249,9 @@ const showSettings = ref(false)
 let preloadedAudio = null
 const currentTime = ref(new Date())
 const systemTime = computed(() => `${currentTime.value.getHours().toString().padStart(2, '0')}:${currentTime.value.getMinutes().toString().padStart(2, '0')}`)
-const startDate = new Date('2025-12-02T00:00:00')
+// 2026-11-27：原来这里写的是 2025-12-02（上游 Study With Miku 的上线日），
+// 显示出来是「360 天」，跟本站没关系。改成 ClassHub 自己的上线日 2026-09-20。
+const startDate = new Date('2026-09-20T00:00:00+08:00')
 const runtimeDays = computed(() => Math.floor((currentTime.value - startDate) / (1000 * 60 * 60 * 24)))
 const runtimeHours = computed(() => Math.floor((currentTime.value - startDate) % (1000 * 60 * 60 * 24) / (1000 * 60 * 60)))
 const runtimeMinutes = computed(() => Math.floor((currentTime.value - startDate) % (1000 * 60 * 60) / (1000 * 60)))
@@ -2249,6 +2325,16 @@ const handleVisibilityChange = () => {
 .user-info { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; }
 .user-profile-row { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
 .user-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 1px solid rgba(255, 255, 255, 0.18); }
+/* 没有头像时的「昵称首字」圆圈（2026-11-27）：以前这里错拿了站点 favicon 当头像 */
+.user-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: #06201d;
+  user-select: none;
+}
 .user-profile-text { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
 .user-display-name { font-size: 0.9rem; font-weight: 600; color: rgba(255, 255, 255, 0.92); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .user-edit-link { font-size: 0.72rem; color: rgba(57, 197, 187, 0.9); text-decoration: none; width: fit-content; padding: 0.15rem 0.6rem; border-radius: 6px; border: 1px solid rgba(57, 197, 187, 0.4); background: rgba(57, 197, 187, 0.12); transition: all 0.2s ease; }

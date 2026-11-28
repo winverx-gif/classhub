@@ -1,3 +1,4 @@
+<!-- Modified for ClassHub (2026-11-27~28) - see MODIFICATIONS.md in this folder -->
 <template>
   <div
     ref="containerRef"
@@ -68,6 +69,7 @@
         subtitle="和正在学习的人打个招呼吧"
         @login="$emit('login')"
         @recall="$emit('recall', $event)"
+        @delete="$emit('delete', $event)"
         @ban="$emit('ban', $event)"
       />
     </div>
@@ -112,7 +114,7 @@ const props = defineProps({
   windowOrder: { type: Number, default: 1600 },
 })
 
-defineEmits(['close', 'login', 'ui-enter', 'ui-leave', 'focus', 'recall', 'ban'])
+defineEmits(['close', 'login', 'ui-enter', 'ui-leave', 'focus', 'recall', 'delete', 'ban'])
 
 const STORAGE_KEY = 'study_floating_chat_layout'
 const MIN_WIDTH = 300

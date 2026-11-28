@@ -24,15 +24,32 @@ const removeOnline = (userId: number, socketId: string): void => {
   if (set.size === 0) onlineSockets.delete(userId);
 };
 
-/** 当前在线的用户 id（每个人只算一次） */
-export const getOnlineUserIds = (): number[] => Array.from(onlineSockets.keys());
+/**
+ * 自习室里在线的人（2026-11-27 新增）
+ * 自习室用的是原生 WebSocket（不是 Socket.IO），所以两边各记各的。
+ * 但「在线人数」应该是一个整体的数：在看主站的 + 在自习室的，按人去重。
+ * 自习室那边每次人数变化会调用 setStudyOnlineUsers 把名单推过来。
+ */
+let studyUserIds: number[] = [];
 
-/** 当前在线人数 */
-export const getOnlineCount = (): number => onlineSockets.size;
+export const setStudyOnlineUsers = (ids: number[]): void => {
+  studyUserIds = ids;
+  broadcastOnline();
+};
+
+/** 合并后的在线用户 id（主站 Socket.IO ∪ 自习室 WebSocket，去重） */
+const allOnlineUserIds = (): number[] =>
+  Array.from(new Set([...onlineSockets.keys(), ...studyUserIds]));
+
+/** 当前在线的用户 id（每个人只算一次；含自习室里的人） */
+export const getOnlineUserIds = (): number[] => allOnlineUserIds();
+
+/** 当前在线人数（含自习室里的人） */
+export const getOnlineCount = (): number => allOnlineUserIds().length;
 
 /** 在线人数变化时广播给所有人（顶部那一行「在线 N 人」会实时更新） */
 const broadcastOnline = (): void => {
-  io?.emit('online:updated', { count: onlineSockets.size });
+  io?.emit('online:updated', { count: allOnlineUserIds().length });
 };
 
 export const getIO = (): Server | null => io;

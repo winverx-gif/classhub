@@ -160,13 +160,14 @@ export const getProfiles = async (ids: number[]) => {
 
   const users = await prisma.user.findMany({
     where: { id: { in: unique } },
-    select: { id: true, name: true, avatar: true },
+    select: { id: true, name: true, nickname: true, avatar: true },
   });
 
   const result: Record<string, { username: string; avatar_url: string | null }> = {};
   users.forEach((user) => {
     result[String(user.id)] = {
-      username: user.name,
+      // 2026-11-27：聊天里显示昵称，没设昵称才用真名
+      username: user.nickname?.trim() || user.name,
       avatar_url: user.avatar ? `/api/avatars/${user.id}/${avatarVersion(user.avatar)}` : null,
     };
   });

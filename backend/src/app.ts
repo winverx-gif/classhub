@@ -63,7 +63,12 @@ app.use(express.json({ limit: '8mb' }));
         index: 'index.html',
         maxAge: '1h',
         setHeaders: (res, filePath) => {
-          // 带 hash 的静态资源可以长期缓存，index.html 不能
+          // index.html 不能缓存：否则改了代码、换了 hash 文件名，同学浏览器还在用旧页面
+          if (/index\.html$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            return;
+          }
+          // 带 hash 的静态资源可以长期缓存
           if (/[\\/]assets[\\/]/.test(filePath)) {
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
           }
@@ -72,6 +77,7 @@ app.use(express.json({ limit: '8mb' }));
     );
     // 单页应用兜底：/study 下的其它路径都回 index.html
     app.get(['/study', '/study/*'], (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(studyDist, 'index.html'));
     });
   } else {

@@ -148,21 +148,28 @@ export const saveMessage = async (input: {
 };
 
 /**
- * 撤回一条消息。
- * 自己的消息：2 分钟内可撤回；管理员（study:moderate）：随时可删。
+ * 撤回 / 删除一条消息（2026-11-27 改：把「撤回」和「删除」拆成两个动作）
+ *   · 撤回（asModerator = false）：**所有人都一样**，只能撤回自己的，**2 分钟内**
+ *     —— 管理员也不例外，自己发的超时同样撤不回
+ *   · 删除（asModerator = true）：管理员专用，任何人的消息、任何时间都能删
  */
 export const recallMessage = async (input: {
   messageId: string;
   operatorId: number;
   canModerate: boolean;
+  asModerator?: boolean;
   reason?: string;
 }): Promise<ChatMessageView> => {
   const message = await prisma.chatMessage.findUnique({ where: { id: input.messageId } });
   if (!message) throw ApiError.notFound('这条消息不存在');
-  if (message.recalledAt) throw ApiError.badRequest('这条消息已经撤回了');
+  if (message.recalledAt) throw ApiError.badRequest('这条消息已经撤回 / 删除了');
 
   const isOwner = message.userId !== null && message.userId === input.operatorId;
-  if (!input.canModerate) {
+  const asModerator = Boolean(input.asModerator);
+
+  if (asModerator) {
+    if (!input.canModerate) throw ApiError.forbidden('只有管理员能删除别人的消息');
+  } else {
     if (!isOwner) throw ApiError.forbidden('只能撤回自己发的消息');
     if (Date.now() - message.createdAt.getTime() > RECALL_WINDOW_MS) {
       throw ApiError.forbidden('超过 2 分钟了，撤不回来了（可以找管理员删）');
@@ -174,7 +181,7 @@ export const recallMessage = async (input: {
     data: {
       recalledAt: new Date(),
       recalledBy: input.operatorId,
-      recalledReason: (input.reason ?? (input.canModerate && !isOwner ? '管理员删除' : '')).slice(0, 60),
+      recalledReason: (input.reason ?? (asModerator && !isOwner ? '管理员删除' : '')).slice(0, 60),
     },
   });
 

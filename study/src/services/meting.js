@@ -1,6 +1,9 @@
+// Modified for ClassHub (2026-11-27~28) - see MODIFICATIONS.md in this folder
 // 融合后（2026-11-27）：没配 VITE_METING_API 就用上游同一套公共 Meting 接口，
 // 保证「选平台 + 输歌单 ID」直接能听（VIP 曲目也靠它解）。
-const METING_API = import.meta.env.VITE_METING_API || 'https://api.qijieya.cn/meting/'
+// 2026-11-28：改走**我们自己的后端**（backend/src/services/metingService.ts），
+// 不再依赖第三方公共实例（那些对 QQ 音乐一律返回空）。
+const METING_API = import.meta.env.VITE_METING_API || '/api/study/meting'
 const DEFAULT_PLAYLIST_ID = '17543418420'
 const DEFAULT_BITRATE = '2000'
 import { songNameMap } from '../data/songNameMap.js'
@@ -77,7 +80,9 @@ export const fetchPlaylistName = async (platform, id) => {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(4000) })
     if (!response.ok) return ''
-    const data = await response.json()
+    const payload = await response.json()
+    // ClassHub 的接口包了一层 data，上游是直接返回 { name }
+    const data = payload?.data ?? payload
     return typeof data?.name === 'string' ? data.name.trim() : ''
   } catch {
     return ''

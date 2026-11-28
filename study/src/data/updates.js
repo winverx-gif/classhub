@@ -1,3 +1,5 @@
+// Modified for ClassHub (2026-11-27~28) - see MODIFICATIONS.md in this folder
+import { ASSET_BASE } from './assetBase.js'
 export const updates = [
   {
   date: '2026-11-21',
@@ -6,7 +8,7 @@ export const updates = [
     '2.音乐：进入学习室不再自动播放',
   ],
   images:[
-    '/update/miku12.jpg',
+    `${ASSET_BASE}/update/miku12.jpg`,
   ]
   },
   {
@@ -18,7 +20,7 @@ export const updates = [
     '看来大家真的很喜欢miku猫猫跳舞',
   ],
   images:[
-    '/update/miku10.jpg',
+    `${ASSET_BASE}/update/miku10.jpg`,
   ]
   },
   {
@@ -33,7 +35,7 @@ export const updates = [
     '如果有希望新增的功能或者发现了bug可以通过各种方式反馈给窝！无论是QQ直接找,邮箱,B站私信都可以的',
   ],
   images:[
-    '/update/miku9.jpg',
+    `${ASSET_BASE}/update/miku9.jpg`,
   ]
   },
   {
@@ -45,7 +47,7 @@ export const updates = [
     '3.一言：新增379***,qwq133***,苏苏的苦力怕,Aurora,Yasmin的投稿，＞﹏＜感谢投稿！',
   ],
   images:[
-    '/update/miku8.jpg',
+    `${ASSET_BASE}/update/miku8.jpg`,
   ]
   },
   {
@@ -57,7 +59,7 @@ export const updates = [
     '3.歌单：恢复东方精选集的歌单',
   ],
   images:[
-    '/update/miku7.jpg',
+    `${ASSET_BASE}/update/miku7.jpg`,
   ]
   },
   {
@@ -69,7 +71,7 @@ export const updates = [
     '3.音乐：优化了切歌间隙的播放状态，防止休眠打断播放',
   ],
   images:[
-    '/update/kemono1.png',
+    `${ASSET_BASE}/update/kemono1.png`,
   ]
   },
   {
@@ -79,7 +81,7 @@ export const updates = [
     '2.一言：接入一言API，与我们自己的一言投稿一起随机显示',
   ],
   images:[
-    '/update/miku6.jpeg',
+    `${ASSET_BASE}/update/miku6.jpeg`,
   ]
   },
   {
@@ -93,7 +95,7 @@ export const updates = [
     '6.更加喜欢了大家，酸的好感度++',
   ],
   images:[
-    '/update/miku5.jpeg',
+    `${ASSET_BASE}/update/miku5.jpeg`,
   ]
   },
   {
@@ -104,7 +106,7 @@ export const updates = [
     '3.Enjoy Your Life！',
   ],
   images:[
-    '/update/miku4.jpg',
+    `${ASSET_BASE}/update/miku4.jpg`,
   ]
   },
   {
@@ -115,7 +117,7 @@ export const updates = [
     '3.我永远喜欢可爱的大家！谢谢大家的陪伴！',
   ],
   images:[
-    '/update/miku3.jpg',
+    `${ASSET_BASE}/update/miku3.jpg`,
   ]
   },
   {
@@ -127,7 +129,7 @@ export const updates = [
     '3.新增自由计时模式',
   ],
   images:[
-    '/update/miku2.jpg',
+    `${ASSET_BASE}/update/miku2.jpg`,
   ]
   },
   {
@@ -138,7 +140,7 @@ export const updates = [
     '2.更换了音乐api，正式支持网易云的vip歌曲播放，且增加音质选择，默认高音质',
   ],
   images:[
-    '/sticker/15.gif',
+    `${ASSET_BASE}/sticker/15.gif`,
   ]
   },
   {
@@ -149,7 +151,7 @@ export const updates = [
     'Miku会一直等着你的！',
   ],
   images:[
-    '/update/miku1.jpeg',
+    `${ASSET_BASE}/update/miku1.jpeg`,
   ]
   },
   {

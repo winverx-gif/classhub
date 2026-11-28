@@ -164,15 +164,13 @@ const Layout = () => {
       key: item.key,
       name: item.name,
       iconProps: { iconName: item.iconName },
-      // 自习室不在本站路由里：点开新标签页（同源，登录态共用一份 localStorage）
+      // 自习室不在本站路由里：真正的 <a target="_blank">，新标签页打开
+      // （以前用 onClick + window.open，一旦被拦或没触发，<a href=""> 就会把当前页重载成主站，
+      //   表现就是“一点自习室就跳回主站”）
+      // 2026-11-27：URL 带一个 from 参数 —— 换一个 URL 就等于绕过浏览器里可能残留的旧 HTML 缓存，
+      // 否则改完代码要等最多 1 小时缓存过期才生效
       ...(item.newTab
-        ? {
-            url: '',
-            onClick: (event?: React.MouseEvent<HTMLElement>) => {
-              event?.preventDefault();
-              window.open('/study/', '_blank', 'noopener');
-            },
-          }
+        ? { url: `${item.key}/?from=classhub`, target: '_blank' }
         : { url: '', onClick: undefined }),
     });    const FLAT_THRESHOLD = 10;
     if (visibleItems.length <= FLAT_THRESHOLD) {

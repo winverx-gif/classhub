@@ -23,6 +23,17 @@ const router = Router();
 // 放在 authenticate 之前 —— 上游就允许匿名查，这里保持同样行为。
 router.get('/playlist-name', studyController.getPlaylistName);
 
+/**
+ * 聊天头像 / 昵称：也是公开的（2026-11-27 修正）。
+ * 前端 useUserProfiles 是用 `fetch(url, { credentials: 'omit' })` 直接拿的，不带 Authorization 头，
+ * 放在鉴权后面会 401 → 聊天里既没有头像也没有昵称。
+ * 这个接口只返回「昵称 + 头像地址」，头像地址本身也是公开的（/api/avatars/:id/:hash），不泄露别的东西。
+ */
+router.get('/profiles', studyController.getProfiles);
+
+// 自建音乐接口（公开）：前端音乐接口指向这里，不依赖第三方公共实例
+router.get('/meting', studyController.getMeting);
+
 router.use(authenticate);
 
 const dataSchema = z.object({
@@ -49,8 +60,6 @@ router.put('/data', validate({ body: dataSchema }), studyController.putData);
 
 router.get('/calendar', studyController.getCalendar);
 router.put('/calendar', validate({ body: calendarSchema }), studyController.putCalendar);
-
-router.get('/profiles', studyController.getProfiles);
 
 // 撤回要自己判断「是不是本人 / 超没超 2 分钟」，所以这里只装权限、不拦人
 router.post('/messages/:id/recall', attachCapabilities, studyController.recallMessage);

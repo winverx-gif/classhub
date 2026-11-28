@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import * as studyService from '../services/studyService';
 import * as chatService from '../services/chatService';
+import * as metingService from '../services/metingService';
 import { broadcastRecall, notifyBanned, notifyUnbanned } from '../socket/studyChat';
 import { ApiError, asyncHandler, ok } from '../utils/http';
 import { currentUserOrThrow } from '../middleware/roleGuard';
@@ -12,9 +13,14 @@ import { currentUserOrThrow } from '../middleware/roleGuard';
 
 const userIdOf = (req: Request): number => currentUserOrThrow(req).id;
 
-/** 前端取「我的自习数据」 */
+/**
+ * 前端取「我的自习数据」。
+ * ⚠️ 直接返回快照本身（不要包 { data: ... }）：
+ * 上游前端读的是 `result.data.stats`，我们 ok() 已经包了一层 data，
+ * 再包一层就变成 `data.data.stats`，同步会永远失败（前端显示「未同步」）。
+ */
 export const getData = asyncHandler(async (req: Request, res: Response) =>
-  ok(res, { data: await studyService.getStudyData(userIdOf(req)) }),
+  ok(res, await studyService.getStudyData(userIdOf(req))),
 );
 
 /**
@@ -36,7 +42,7 @@ export const putData = asyncHandler(async (req: Request, res: Response) => {
       settings,
       expectedRevision: typeof expectedRevision === 'number' ? expectedRevision : null,
     });
-    return ok(res, { data: saved }, '已保存');
+    return ok(res, saved, '已保存');
   } catch (error) {
     if (error instanceof studyService.StudyConflictError) {
       res.status(409).json({ success: false, message: error.message, data: error.snapshot });
@@ -47,14 +53,15 @@ export const putData = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const getCalendar = asyncHandler(async (req: Request, res: Response) =>
-  ok(res, { data: await studyService.getStudyCalendar(userIdOf(req)) }),
+  // 同上：直接返回 { dailyLog, plans }，别再包一层
+  ok(res, await studyService.getStudyCalendar(userIdOf(req))),
 );
 
 export const putCalendar = asyncHandler(async (req: Request, res: Response) => {
   const { dailyLog, plans } = req.body as { dailyLog?: unknown; plans?: unknown };
   return ok(
     res,
-    { data: await studyService.saveStudyCalendar(userIdOf(req), { dailyLog, plans }) },
+    await studyService.saveStudyCalendar(userIdOf(req), { dailyLog, plans }),
     '已保存',
   );
 });
@@ -71,17 +78,19 @@ export const getProfiles = asyncHandler(async (req: Request, res: Response) => {
   return ok(res, { profiles });
 });
 
-/** 撤回自己的消息（2 分钟内）/ 管理员删除任何消息 */
+/** 撤回自己的消息（2 分钟内）/ 管理员删除任何消息（asModerator = true） */
 export const recallMessage = asyncHandler(async (req: Request, res: Response) => {
   const user = currentUserOrThrow(req);
   const canModerate = (req.capabilities ?? []).includes('study:moderate');
   const messageId = String(req.params.id);
-  const reason = String((req.body as { reason?: string }).reason ?? '');
+  const body = (req.body ?? {}) as { reason?: string; asModerator?: boolean };
+  const reason = String(body.reason ?? '');
 
   const recalled = await chatService.recallMessage({
     messageId,
     operatorId: user.id,
     canModerate,
+    asModerator: Boolean(body.asModerator),
     reason,
   });
 
@@ -169,4 +178,74 @@ export const getPlaylistName = asyncHandler(async (req: Request, res: Response) 
         }
       : null,
   });
+});
+/**
+ * 自建音乐接口（2026-11-28，公开）：前端把「音乐接口」指向这里，
+ * 不再依赖第三方公共实例（那些对 QQ 音乐一律返回空）。
+ *
+ *   ?type=playlist → JSON 数组
+ *   ?type=url      → 302 到音频（http 自动升 https）
+ *   ?type=pic      → 302 到封面
+ *   ?type=lrc      → 纯文本歌词
+ */
+export const getMeting = asyncHandler(async (req: Request, res: Response) => {
+  const server = String(req.query.server ?? '').trim().toLowerCase();
+  const type = String(req.query.type ?? '').trim().toLowerCase();
+  const id = String(req.query.id ?? '').trim();
+  const br = Math.max(64, Math.min(9999, Number(req.query.br) || 320));
+
+  if (!metingService.isValidServer(server)) throw ApiError.badRequest('不支持的平台');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw ApiError.badRequest('歌曲 / 歌单 ID 格式不对');
+
+  try {
+    if (type === 'url') {
+      const url = await metingService.getSongUrl(server, id, br);
+      if (!url) {
+        // VIP / 没版权：返回 404，前端播放器会自己跳过，不会一直转圈
+        res.status(404).json({ success: false, message: '这首歌暂时取不到音频' });
+        return;
+      }
+      res.setHeader('Cache-Control', 'public, max-age=600');
+      res.redirect(302, url);
+      return;
+    }
+
+    if (type === 'pic') {
+      const url = await metingService.getPicUrl(server, id);
+      if (!url) {
+        res.status(404).end();
+        return;
+      }
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.redirect(302, url);
+      return;
+    }
+
+    if (type === 'lrc') {
+      const text = await metingService.getLyric(server, id);
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      // 2026-11-28：**不要缓存歌词**。之前设了 max-age=3600，
+      // 结果浏览器还抱着「旧版本返回 JSON」的那份，改完代码也看不到修正（显示成 \n 字面量）。
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(text);
+      return;
+    }
+
+    if (type === 'playlist') {
+      const data = await metingService.getPlaylist(server, id, br);
+      // 浏览器不要缓存歌单 JSON：里面的 lrc/pic 地址带版本号，
+      // 后端换了格式就得让前端重新拿一份（服务端另有 10 分钟内存缓存）
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(data);
+      return;
+    }
+
+    throw ApiError.badRequest('不支持的 type');
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    res.status(502).json({
+      success: false,
+      message: `音乐接口出错：${error instanceof Error ? error.message : '未知错误'}`,
+    });
+  }
 });

@@ -1,3 +1,4 @@
+// Modified for ClassHub (2026-11-27~28) - see MODIFICATIONS.md in this folder
 import { ref } from 'vue'
 import { useStudyAuth } from './useStudyAuth.js'
 import { deepEqual, mergeStudyData } from './studyDataMerge.js'

@@ -46,6 +46,7 @@ import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useFullscreen } from '@vueuse/core'
 import 'aplayer/dist/APlayer.min.css'
 import { preloadVideos } from './utils/cache.js'
+import { ASSET_BASE } from './data/assetBase.js'
 import { setAPlayerInstance, setHoveringUI, isHoveringUI } from './utils/eventBus.js'
 import { useMusic } from './composables/useMusic.js'
 import { useCrossfade } from './composables/useCrossfade.js'
@@ -145,9 +146,9 @@ const videoEls = []
 const video2Name = '2.mp4'
 
 const videos = [
-  '/1.mp4',
-  `/${video2Name}`,
-  '/3.mp4'
+  `${ASSET_BASE}/1.mp4`,
+  `${ASSET_BASE}/${video2Name}`,
+  `${ASSET_BASE}/3.mp4`,
 ]
 
 const savedVideoIndex = getVideoIndex()

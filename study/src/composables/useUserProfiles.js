@@ -1,8 +1,12 @@
+// Modified for ClassHub (2026-11-27~28) - see MODIFICATIONS.md in this folder
 import { reactive } from 'vue'
 
-const CACHE_STORAGE_KEY = 'study_user_profiles_cache'
+// v2：2026-11-27 之前这里存的都是「取不到资料」的空结果（接口多包了一层导致的），
+// 换一个 key 让旧缓存彻底作废，别让头像一直空着
+const CACHE_STORAGE_KEY = 'study_user_profiles_cache_v2'
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000
-const NEGATIVE_TTL_MS = 10 * 60 * 1000
+// 取不到时只记 1 分钟（原来 10 分钟，改完代码要等很久才恢复）
+const NEGATIVE_TTL_MS = 60 * 1000
 const BATCH_FLUSH_DELAY_MS = 150
 const BATCH_LIMIT = 50
 // 融合后：ClassHub 的用户 id 是数字（原来是 UUID），所以这里改成只认数字
@@ -73,7 +77,10 @@ const fetchBatch = async (ids) => {
       persistToStorage()
       return
     }
-    const data = await res.json().catch(() => ({}))
+    // 2026-11-27：ClassHub 的接口统一包了一层 { success, message, data }，
+    // 上游是直接返回 { profiles }。两种都兼容，别让头像又变回 favicon。
+    const payload = await res.json().catch(() => ({}))
+    const data = payload?.data ?? payload
     const received = (data && typeof data.profiles === 'object' && data.profiles) || {}
     for (const id of ids) {
       const profile = received[id]
@@ -126,5 +133,24 @@ export function useUserProfiles() {
     if (added) scheduleFlush()
   }
 
-  return { profiles, ensureProfiles }
+  /**
+   * 强制重新拉一次（忽略缓存）。
+   * 用在哪：进自习室时刷新自己的资料 —— 同学刚在主站换了头像/昵称，进来就能看到。
+   */
+  const refreshProfiles = (userIds) => {
+    if (!Array.isArray(userIds) || userIds.length === 0) return
+    let added = false
+    for (const id of userIds) {
+      if (!id || typeof id !== 'string' || !USER_ID_PATTERN.test(id)) continue
+      expiresAtMap.delete(id)
+      profiles[id] = null
+      if (!inflightIds.has(id)) {
+        pendingIds.add(id)
+        added = true
+      }
+    }
+    if (added) scheduleFlush()
+  }
+
+  return { profiles, ensureProfiles, refreshProfiles }
 }

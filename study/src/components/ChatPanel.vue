@@ -1,3 +1,4 @@
+<!-- Modified for ClassHub (2026-11-27~28) - see MODIFICATIONS.md in this folder -->
 <template>
   <div class="chat-container">
     <button
@@ -87,18 +88,34 @@
                     <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
                   </svg>
                 </button>
-                <!-- 撤回（2026-11-27 融合时加）：自己的消息 2 分钟内可撤回；管理员随时可删 -->
+                <!-- 撤回（2026-11-27）：所有人都一样 —— 只能撤回自己的，2 分钟内，管理员也不例外 -->
                 <button
-                  v-if="!message.pending && !message.recalledAt && canRecall(message)"
+                  v-if="!message.pending && !message.recalledAt && canRecallOwn(message)"
                   type="button"
                   class="chat-reply-btn"
-                  :title="isOwnMessage(message) ? '撤回（2 分钟内）' : '删除这条消息'"
-                  :aria-label="isOwnMessage(message) ? '撤回' : '删除'"
+                  title="撤回（2 分钟内）"
+                  aria-label="撤回"
                   @click="emit('recall', message)"
                 >
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="3 8 3 3 8 3"></polyline>
                     <path d="M3.5 8a9 9 0 1 1-1.5 5"></path>
+                  </svg>
+                </button>
+                <!-- 删除（管理员专用）：任何人的消息、任何时间 -->
+                <button
+                  v-if="!message.pending && !message.recalledAt && canDelete(message)"
+                  type="button"
+                  class="chat-reply-btn chat-delete-btn"
+                  title="删除这条消息（管理员）"
+                  aria-label="删除"
+                  @click="emit('delete', message)"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                    <path d="M10 11v6M14 11v6"></path>
+                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
                   </svg>
                 </button>
                 <!-- 封号（只在管理员看到）：封的是这个发言的人，只封自习室 -->
@@ -118,7 +135,7 @@
               </div>
               <div v-if="message.replyToId && findMessageById(message.replyToId)" class="chat-reply-quote">
                 <span class="chat-reply-quote-name">{{ resolveUsername(findMessageById(message.replyToId)) || '游客' }}</span>
-                <span class="chat-reply-quote-text">{{ getReplySummary(findMessageById(message.replyToId).content) }}</span>
+                <span class="chat-reply-quote-text">{{ getReplyText(findMessageById(message.replyToId)) }}</span>
               </div>
               <div v-if="message.recalledAt" class="chat-message-recalled">
                 {{ message.recalledBy && message.recalledBy !== message.userId ? '管理员已删除这条消息' : '该消息已撤回' }}
@@ -200,7 +217,7 @@
         <polyline points="9 14 4 9 9 4"></polyline>
         <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
       </svg>
-      <span class="chat-replying-text">回复 <b>{{ resolveUsername(replyingTo) || '游客' }}</b>：{{ getReplySummary(replyingTo.content) }}</span>
+      <span class="chat-replying-text">回复 <b>{{ resolveUsername(replyingTo) || '游客' }}</b>：{{ getReplyText(replyingTo) }}</span>
       <button
         type="button"
         class="chat-replying-cancel"
@@ -309,7 +326,7 @@ const props = defineProps({
   canModerate: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['login', 'popout', 'recall', 'ban'])
+const emit = defineEmits(['login', 'popout', 'recall', 'delete', 'ban'])
 
 const SCROLL_STORAGE_KEY = 'study_chat_scroll_position'
 const SEEN_MESSAGE_KEY = 'study_chat_last_seen_id'
@@ -349,21 +366,31 @@ const getReplySummary = (content) => {
 
 const findMessageById = (id) => props.messages.find(m => m.id === id) || null
 
+/** 回复引用的文本：被撤回的消息不能再显示 [空消息]，要说清楚 */
+const getReplyText = (message) => {
+  if (!message) return '[消息已不存在]'
+  if (message.recalledAt) return '[已撤回的消息]'
+  return getReplySummary(message.content)
+}
+
 /** 这条消息是不是我自己发的 */
 const isOwnMessage = (message) => Boolean(props.currentUserId) && String(message.userId) === String(props.currentUserId)
 
 /**
- * 能不能「撤回 / 删除」这条消息：
- *   · 管理员（自习室管理权限）任何人的都能删；
- *   · 其他人只能撤回自己 2 分钟内的。
- * 服务端还会再校验一遍，这里只是决定按钮显不显示。
+ * 能不能「撤回」：必须是自己发的，而且 2 分钟内。
+ * 2026-11-27 改：**管理员也走这条规则**，自己发的超时就撤不回（要删别人的用删除按钮）。
  */
-const canRecall = (message) => {
+const canRecallOwn = (message) => {
   if (!message || message.pending || message.recalledAt) return false
-  if (props.canModerate) return true
   if (!isOwnMessage(message)) return false
   const created = new Date(message.createdAt).getTime()
   return Number.isFinite(created) ? Date.now() - created <= 2 * 60 * 1000 : false
+}
+
+/** 能不能「删除」：管理员（自习室管理权限），任何人的消息、任何时间 */
+const canDelete = (message) => {
+  if (!message || message.pending || message.recalledAt) return false
+  return props.canModerate
 }
 
 const startReply = (message) => {
