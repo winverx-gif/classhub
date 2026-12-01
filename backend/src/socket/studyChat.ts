@@ -90,19 +90,18 @@ const broadcast = (payload: unknown): void => {
  */
 const computePresence = () => {
   const userIds = new Set<number>();
-  let guests = 0;
   let adminOnline = false;
 
   sessions.forEach(({ meta }) => {
-    if (meta.userId) {
-      userIds.add(meta.userId);
-      if (meta.canModerate) adminOnline = true;
-    } else {
-      guests += 1;
-    }
+    // 2026-11-28：只统计**已登录**的人。
+    // 之前把「还没完成 auth 握手」和「断线残留」的连接也算成“游客”，
+    // 于是自习室显示 3、主站显示 2（主站只认 userId），看起来像凭空多出一个人。
+    if (!meta.userId) return;
+    userIds.add(meta.userId);
+    if (meta.canModerate) adminOnline = true;
   });
 
-  return { count: userIds.size + guests, adminOnline };
+  return { count: userIds.size, adminOnline };
 };
 
 /** 让「在线人数 / 谁在线」变化广播出去 */

@@ -41,7 +41,7 @@
 <p>面向：未来的站长、接手代码的人、以及下一个 AI。</p>
 <p>配套：<code>README.md</code>（入门，在项目根目录）、<code>项目台账.md</code>（现状与操作）、<code>决策记录.md</code>（为什么）。</p>
 <p>说明：本文档与其余所有说明文档都在 <strong><code>文档/</code> 目录</strong>里（四个子目录：核心文档 / 对外说明 / 运维与部署 / 更新记录），只有入口 <code>README.md</code> 留在项目根目录。</p>
-<p>最后更新：2026-09-28。<strong>凡与代码不一致之处，以代码为准。</strong></p>
+<p>最后更新：<strong>2026-12-02</strong>（接口 / 表 / 页面 / 能力码按源码重数，原因与方法见 5.0）。<strong>凡与代码不一致之处，以代码为准。</strong></p>
 </blockquote>
 <hr />
 <h2>1. 总体架构</h2>
@@ -54,38 +54,51 @@
 <p>   ▼</p>
 <p>家里的笔记本（Windows）</p>
 <p>   ├── 前端  vite preview        :4173   ← 隧道指向这里</p>
-<p>   │       └─ 代理 /api 与 /socket.io → :3001</p>
+<p>   │       └─ 代理 /api、/socket.io、/study（含 ws）→ :3001</p>
 <p>   ├── 后端  Express + Prisma    :3001   ← 跑的是编译产物 dist/src/server.js</p>
+<p>   │       ├─ /study   托管 study/dist（自习室 Vue 子应用）</p>
+<p>   │       └─ /study/ws 原生 WebSocket（自习室聊天，不是 Socket.IO）</p>
 <p>   └── 数据库 PostgreSQL 18      :5432   （D:\Program Files\PostgreSQL\18）</p>
 <p>```</p>
+<p><strong>素材不进家宽</strong>：自习室的 149MB 素材（表情 / 视频 / 音乐 / 更新图）在 Cloudflare Pages</p>
+<p>（<code>https://classhub-assets.pages.dev</code>，项目 <code>classhub-assets</code>），后端对固定路径做 <strong>302</strong>；</p>
+<p>本机 <code>study/public</code> 只留作备份，换 CDN 用环境变量 <code>STUDY_ASSET_CDN</code>（见 <code>backend/src/app.ts</code>）。</p>
 <p>要点：</p>
 <ul>
 <li><strong>前端是"唯一入口"</strong>：隧道只指向 4173，由 Vite preview 把 <code>/api</code>、<code>/socket.io</code> 转发到 3001（见 <code>frontend/vite.config.ts</code> 的 <code>proxy</code>）。所以后端不直接暴露。</li>
 <li><strong>后端跑 dist，不跑源码</strong>：改了 <code>.ts</code> 必须重新编译（<code>start-prod.ps1 -Rebuild</code>），否则"看起来没生效"。</li>
 <li><strong>数据库不对外</strong>：<code>pg_hba.conf</code> 只放行 <code>127.0.0.1 / ::1</code>。</li>
-<li><strong>实时</strong>：Socket.IO 同源走 4173 → 代理到 3001；顶栏在线人数由连接数统计（<code>GET /api/online</code>）。</li>
+<li><strong>实时</strong>：主站用 Socket.IO（同源走 4173 → 代理到 3001）；自习室用原生 WebSocket <code>/study/ws</code>。</li>
 </ul>
+<p>  两边各记各的连接，顶栏「在线人数」是<strong>两边按人去重后的并集</strong>（<code>GET /api/online</code>，2026-11-27 起；</p>
+<p>  游客连接不算，只统计已登录用户）。</p>
+<ul>
+<li><strong>自习室是第二个前端，不是第二个服务</strong>：Vue3 源码在 <code>study/src</code>，<code>vite build</code> 到 <code>study/dist</code>，</li>
+</ul>
+<p>  由后端静态托管在 <code>/study</code>；账号直接读同源的 <code>class-manager-token</code>，不另做登录。改完自习室必须在</p>
+<p>  <code>study/</code> 目录单独构建一次（<code>start-prod.ps1 -Rebuild</code> 会顺带构建，前提是 <code>study/node_modules</code> 存在）。</p>
 <hr />
 <h2>2. 后端结构</h2>
 <p>```</p>
 <p>backend/src/</p>
-<p>  server.ts            启动：HTTP + Socket.IO + cron 注册</p>
-<p>  app.ts               中间件、静态托管（uploads）、路由挂载</p>
-<p>  routes/              11 个文件 = 83 个接口的"门牌"（含 zod 参数校验）</p>
-<p>  controllers/         11 个 = 接活 + 权限判断 + 组装响应</p>
-<p>  services/            12 个 = 业务规则（改逻辑基本都在这）</p>
-<p>  middleware/          roleGuard(鉴权/能力码) / compress(zlib gzip) / ...</p>
+<p>  server.ts            启动：HTTP + Socket.IO + 自习室 WS + cron 注册</p>
+<p>  app.ts               中间件、静态托管（uploads / study/dist / 素材 302）、路由挂载</p>
+<p>  routes/              13 个文件 = 104 个接口的"门牌"（含 zod 参数校验）</p>
+<p>  controllers/         13 个 = 接活 + 权限判断 + 组装响应</p>
+<p>  services/            16 个 = 业务规则（改逻辑基本都在这）</p>
+<p>  socket/              主站 Socket.IO 事件 + studyChat.ts（自习室聊天，原生 WebSocket）</p>
+<p>  middleware/          roleGuard(鉴权/能力码) / compress(zlib gzip) / passwordGate(初始密码拦截) / ...</p>
 <p>  cron/weeklyReset.ts  每周积分结算（能不能自动跑见第 6 节）</p>
 <p>  utils/permissions.ts 能力码与身份的单一来源（前端有一份镜像）</p>
 <p>  utils/ranking.ts     名次与学号排序的单一口径（前端镜像 utils/studentSort.ts）</p>
 <p>  utils/dutyNotice.ts  值日公告文字（前端有一份，两边必须一致，见 工具\check-parity.mjs）</p>
 <p>  utils/constants.ts   科目表、值日预设、周计算 getWeekStart / getWeekNumber（日历周次）/ getSemesterWeekNumber（开学第几周，对外显示用它）</p>
 <p>scripts/               备份、恢复演练、上线体检、导入名单、清理演示数据</p>
-<p>prisma/schema.prisma   13 张表</p>
+<p>prisma/schema.prisma   20 张表</p>
 <p>```</p>
 <p><strong>分层约定</strong>：<code>routes</code> 只做校验与转发 → <code>controllers</code> 判权限、取参数、调 service → <code>services</code> 碰数据库、写业务规则。<strong>权限要判两次</strong>：菜单/按钮藏一次（前端），service 或 controller 再判一次（后端），否则接口能被直接调用。</p>
 <hr />
-<h2>3. 数据模型（13 张表）</h2>
+<h2>3. 数据模型（20 张表）</h2>
 <table>
 <tr><th>表</th><th>存什么</th><th>关键字段 / 关系</th></tr>
 <tr><td><code>User</code></td><td>所有账号（学生、老师、管理员）</td><td><code>role</code> + <code>roles[]</code>（多身份）、<code>permissions</code> / <code>deniedPermissions</code>（额外给 / 扣）、<code>groupId</code>、<code>sessionVersion</code>（踢下线）、<code>avatar</code>、<code>email</code></td></tr>
@@ -101,6 +114,17 @@
 <tr><td><code>Feedback</code></td><td>意见箱 + 积分申诉</td><td><code>anonymous</code>、<code>status</code>、<code>reply</code>、<code>scoreRecordId</code></td></tr>
 <tr><td><code>EmailCode</code></td><td>邮箱验证码</td><td><code>purpose</code>：<code>bind</code> / <code>reset</code>；只存 bcrypt 哈希，10 分钟有效</td></tr>
 <tr><td><code>Setting</code></td><td>键值设置</td><td><code>score.autoSettle</code>（积分自动结算，默认<strong>关</strong>）、<code>score.skipWeeks</code>、<code>semester.startDate</code>（学期开始日期，决定"第几周"的起点）</td></tr>
+<tr><td><code>ChangeLog</code></td><td>站内更新日志（2026-11-25 新增）</td><td><code>version</code>（显示用版本号 / 日期，如 <code>2026-11-25</code>）、<code>title</code>、<code>content</code>（Markdown）、<code>published</code></td></tr>
+</table>
+<p><strong>自习室 6 张表</strong>（2026-11-27 融合 StudyWithMiku 时新增；跟班级成绩 / 积分无关，删了只影响自习室）</p>
+<table>
+<tr><th>表</th><th>存什么</th></tr>
+<tr><td><code>chat_rooms</code></td><td>聊天室（现在只有一间 <code>classhub</code>；留这张表是为了以后真能分房间）</td></tr>
+<tr><td><code>chat_messages</code></td><td>聊天消息。<strong>主键是前端生成的 clientId</strong> → 断网重发不会变两条；撤回 / 管理员删除只打标记（<code>recalled_at</code> / <code>recalled_by</code> / <code>recalled_reason</code>）；保留 <strong>7 天</strong>，启动清一次 + 每天清一次</td></tr>
+<tr><td><code>study_profiles</code></td><td>自习室的昵称 / 头像（头像直接指向主站 <code>/api/avatars/:id/:hash</code>，不重复存）</td></tr>
+<tr><td><code>study_data</code></td><td>番茄钟统计 / 待办 / 设置 + <code>revision</code>；写的时候带 <code>expectedRevision</code>，对不上回 <strong>409 + 远端数据</strong></td></tr>
+<tr><td><code>study_calendars</code></td><td>每日学习时长 + 学习计划</td></tr>
+<tr><td><code>study_bans</code></td><td>封禁记录：<code>permanent</code> 或 <code>until</code>（到期自动失效），<code>revoked_at</code> 表示已被解封；<strong>只封自习室</strong></td></tr>
 </table>
 <p><strong>几条隐含规则</strong></p>
 <ul>
@@ -124,7 +148,7 @@
 <h2>4. 权限模型（最容易改错的地方）</h2>
 <p><strong>最终权限 = 身份默认权限的并集 + <code>permissions</code> − <code>deniedPermissions</code></strong>（改完立即生效，不用重启）。</p>
 <ul>
-<li><strong>能力码（22 项 = 公告 3 + 作业 1+9 + 其余 9）</strong>：公告 3 项（<code>announcement:normal|important|duty</code>）、作业 1+9 项（<code>homework:manage</code> 与 9 个单科）、其余 <strong>9 项</strong>：<code>notification:clear</code> / <code>student:manage</code> / <code>student:import</code> / <code>score:manage</code> / <code>rollcall:use</code> / <code>duty:manage</code> / <code>feedback:manage</code> / <code>group:manage</code> / <code>group:rename</code>。（<code>data:manage</code> 已于 2026-10-16 随「清空全部班级数据」一起删掉）</li>
+<li><strong>能力码（23 项 = 公告 3 + 作业 1+9 + 其余 10）</strong>：公告 3 项（<code>announcement:normal|important|duty</code>）、作业 1+9 项（<code>homework:manage</code> 与 9 个单科）、其余 <strong>10 项</strong>：<code>notification:clear</code> / <code>student:manage</code> / <code>student:import</code> / <code>score:manage</code> / <code>rollcall:use</code> / <code>duty:manage</code> / <code>feedback:manage</code> / <code>group:manage</code> / <code>group:rename</code> / <strong><code>study:moderate</code>（自习室管理，2026-11-27 新增，默认只给超管）</strong>。（<code>data:manage</code> 已于 2026-10-16 随「清空全部班级数据」一起删掉）</li>
 <li><strong>身份（16 种）</strong>：<code>SUPER_ADMIN</code>（全部）/ <code>ADMIN</code> / <code>SCORER</code> / 9 个 <code>SUBJECT_REP_*</code> / <code>DUTY_MANAGER</code> / <code>GROUP_ADMIN</code> / <code>USER</code> / <code>ANNOUNCER</code>（旧身份，界面已撤下）。</li>
 </ul>
 <p>  - <strong><code>ANNOUNCER</code> 的确切语义</strong>（2026-10-02 查清）：<strong>界面不可选</strong>（学生端 / 教师端的 <code>ROLE_OPTIONS</code> 都没它，只在 <code>LEGACY_ROLE_LABELS</code> 里用于显示旧数据）、<strong>接口仍然接受</strong>（<code>userRoutes</code> 的身份枚举由 <code>ROLE_PRIORITY</code> 自动生成、包含它；<code>normalizeRoles()</code> 也不排除）、<strong>权限仍然生效</strong>（<code>ROLE_CAPABILITIES.ANNOUNCER = ['announcement:normal','announcement:important','homework:manage']</code>）。数据库里目前 <strong>0 个账号</strong>在用它 → 属于「没界面的潜在口子」，要不要在 zod 层直接挡掉由站长定。</p>
@@ -139,12 +163,19 @@
 <li><strong>教师管理不是能力码</strong>，按 <code>SUPER_ADMIN</code> 身份判断。</li>
 </ul>
 <hr />
-<h2>5. 接口分组（<strong>完整清单：84 条</strong>，源码为准 <code>backend/src/routes/</code>）</h2>
+<h2>5. 接口分组（<strong>完整清单：104 条</strong>，源码为准 <code>backend/src/routes/</code>）</h2>
 <blockquote>
 <p>全部带前缀 <code>/api</code>。「权限」列是<strong>路由层</strong> <code>roleGuard</code> 卡的中间件；写「登录」＝登录即可。</p>
 <p>⚠️ <strong>路由层没卡 ≠ 谁都能用</strong>：对象级判断常落在 service（如 <code>/scores/user/:id</code>、<code>/users</code> 的增删改）。</p>
-<p>2026-10-02 由 dsh（DeepSeek Harness）用「桩 Express 截获 <code>dist</code> 路由」＋「括号配对扫 <code>.ts</code> 源码」两法核对：数量与路径完全一致 = <strong>85</strong>。</p>
-<p><strong>2026-10-16 重数 = 83</strong>：10-15 删了 <code>/duties/settings</code>（GET/PUT，自动轮换设置）、10-16 删了 <code>POST /duties/rotation</code>（轮换顺序）与 <code>/admin/clean-demo</code>、<code>/admin/clear-all</code>（连 <code>data:manage</code> 权限码），新增 <code>DELETE /duties/history</code>、<code>POST /users/batch-delete</code>、<code>POST /groups/batch-delete</code>。</p>
+<p></p>
+<p><strong>5.0 这个数怎么数的（2026-12-02 重数）</strong>：数的是「路由处理器」，即 <code>router.get/post/put/delete</code></p>
+<p>的实际条数。按方法交叉验算：<strong>GET 41 / POST 35 / PUT 17 / DELETE 11 = 104</strong>。</p>
+<p><code>GET /api/uploads/...</code> 是 <code>app.ts</code> 里的 <code>express.static</code>（不是路由），所以下表「上传 / 静态 / 探活」</p>
+<p>只算 4 条。</p>
+<p>历史：10-02 = 85 → 10-16 = 83 → 11-27 自习室上线 = <strong>103</strong> → 11-28 加 <code>/study/meting</code> = <strong>104</strong>。</p>
+<p>⚠️ <code>更新说明-2026-11-27.md</code> 里写的「92 → 102」少算了一个：<code>GET /study/playlist-name</code> 是 11-27 21:15</p>
+<p>加的，当时只数了 10 个自习室接口（实际 11 个）；11-28 又加了 <code>/study/meting</code>，所以现在是 104。</p>
+<p>README / 交接简报里跟着写的 102 就是这么来的。</p>
 </blockquote>
 <table>
 <tr><th>模块</th><th>接口</th><th>权限（路由层）</th></tr>
@@ -158,22 +189,25 @@
 <tr><td>学生 / 老师 <code>/users</code>（7）</td><td><code>GET /users</code></td><td><code>student:manage</code>（只列学生）</td></tr>
 <tr><td></td><td><code>GET /users/teachers</code></td><td><strong>超级管理员</strong>（只列老师）</td></tr>
 <tr><td></td><td><code>POST /users</code>、<code>POST /users/batch-delete</code>、<code>PUT /users/:id</code>、<code>DELETE /users/:id</code>、<code>PUT /users/:id/password</code></td><td>路由层<strong>不卡</strong>；service <code>assertAccountAccess</code>：目标学生→<code>student:manage</code>，目标老师→超级管理员</td></tr>
-<tr><td>小组 <code>/groups</code>（12）</td><td><code>GET /groups</code>、<code>GET /groups/candidates</code>、<code>GET /groups/ungrouped</code>、<code>GET /groups/mine</code></td><td>登录（列表 / 选人下拉 / 我的小组，含 <code>hasScores</code>）</td></tr>
-<tr><td></td><td><code>POST /groups</code>、<code>POST /groups/batch-delete</code>、<code>DELETE /groups/:id</code>、<code>POST /groups/:id/members</code>、<code>DELETE /groups/:id/members/:userId</code></td><td><code>group:manage</code></td></tr>
+<tr><td>小组 <code>/groups</code>（13）</td><td><code>GET /groups</code>、<code>GET /groups/candidates</code>、<code>GET /groups/ungrouped</code>、<code>GET /groups/mine</code></td><td>登录（列表 / 选人下拉 / 我的小组，含 <code>hasScores</code>）</td></tr>
+<tr><td></td><td><code>POST /groups</code>、<code>POST /groups/assign-batch</code>（批量分组，2026-11-26）、<code>POST /groups/batch-delete</code>、<code>DELETE /groups/:id</code>、<code>POST /groups/:id/members</code>、<code>DELETE /groups/:id/members/:userId</code></td><td><code>group:manage</code></td></tr>
 <tr><td></td><td><code>POST /groups/import</code></td><td><code>student:import</code></td></tr>
 <tr><td></td><td><code>PUT /groups/:id</code>、<code>PUT /groups/:id/avatar</code></td><td><code>group:manage</code> 或 <code>group:rename</code>（控制器再判是不是自己组）</td></tr>
-<tr><td>积分 <code>/scores</code>（13）</td><td><code>GET /scores</code></td><td><code>score:manage</code> / <code>student:manage</code> / <code>feedback:manage</code> 任一</td></tr>
+<tr><td>积分 <code>/scores</code>（14）</td><td><code>GET /scores</code></td><td><code>score:manage</code> / <code>student:manage</code> / <code>feedback:manage</code> 任一</td></tr>
 <tr><td></td><td><code>GET /scores/leaderboard</code>、<code>GET /scores/leaderboard/groups</code>、<code>GET /scores/archive</code>、<code>GET /scores/archive/:id</code>、<code>GET /scores/settlement</code></td><td>登录</td></tr>
 <tr><td></td><td><code>GET /scores/user/:id</code></td><td>登录 + service 判定（本人 / 同组 / 小组长 / <code>score:manage</code> / <code>feedback:manage</code> / 超管）；可带 <code>includeArchived</code> / <code>from</code> / <code>to</code></td></tr>
 <tr><td></td><td><code>GET /scores/group/:id</code></td><td><strong>组级明细（2026-10-18 新增）</strong>：整组所有学生的记录合并返回（含每人合计）；登录 + service 判定（<strong>本组同学</strong> / 小组长 / <code>score:manage</code> / <code>feedback:manage</code> / 超管）；可带 <code>includeArchived</code> / <code>from</code> / <code>to</code></td></tr>
 <tr><td></td><td><code>POST /scores</code>、<code>POST /scores/batch</code>、<code>POST /scores/batch-delete</code>、<code>PUT /scores/settlement</code>、<code>DELETE /scores/:id</code></td><td><code>score:manage</code></td></tr>
+<tr><td></td><td><code>POST /scores/archive/batch-delete</code></td><td><code>score:manage</code>（批量删历史存档，2026-11-25；一次最多 200 份）</td></tr>
 <tr><td>加减分事由 <code>/score-reasons</code>（5）</td><td><code>GET /score-reasons</code></td><td>登录（加减分表单要用）</td></tr>
 <tr><td></td><td><code>POST /score-reasons</code>、<code>PUT /score-reasons/:id</code>、<code>DELETE /score-reasons/:id</code>、<code>POST /score-reasons/:id/move</code></td><td><code>score:manage</code>（增删改 + 调顺序）</td></tr>
-<tr><td>公告 <code>/announcements</code>（5）</td><td><code>GET /announcements</code>、<code>GET /announcements/:id</code></td><td>登录</td></tr>
-<tr><td></td><td><code>POST /announcements</code>、<code>PUT /announcements/:id</code>、<code>DELETE /announcements/:id</code></td><td><code>announcement:normal</code> / <code>important</code> / <code>duty</code> / <strong><code>homework:manage</code></strong> 任一（控制器再按公告类型复核）</td></tr>
+<tr><td>公告 <code>/announcements</code>（6）</td><td><code>GET /announcements</code>、<code>GET /announcements/:id</code></td><td>登录</td></tr>
+<tr><td></td><td><code>POST /announcements</code>、<code>POST /announcements/batch-delete</code>、<code>PUT /announcements/:id</code>、<code>DELETE /announcements/:id</code></td><td><code>announcement:normal</code> / <code>important</code> / <code>duty</code> / <strong><code>homework:manage</code></strong> 任一（控制器再按公告类型复核；批量删一次最多 100 条）</td></tr>
 <tr><td>通知 <code>/notifications</code>（5）</td><td><code>GET /notifications</code>、<code>PUT /notifications/:id/read</code>、<code>PUT /notifications/read-all</code>、<code>POST /notifications/clear-mine</code></td><td>登录（只看 / 清自己的）</td></tr>
 <tr><td></td><td><code>POST /notifications/clear-all</code></td><td><code>notification:clear</code></td></tr>
-<tr><td>在线（1）</td><td><code>GET /online</code></td><td>登录</td></tr>
+<tr><td>更新日志 <code>/changelog</code>（5）</td><td><code>GET /changelog</code></td><td>登录（只返回已发布的）</td></tr>
+<tr><td></td><td><code>GET /changelog/all</code>、<code>POST /changelog</code>、<code>PUT /changelog/:id</code>、<code>DELETE /changelog/:id</code></td><td><code>announcement:normal</code>（<strong>复用</strong>普通公告的能力码，没新增码；<code>/all</code> 连草稿一起看）</td></tr>
+<tr><td>在线（1）</td><td><code>GET /online</code></td><td>登录（主站 + 自习室按人去重）</td></tr>
 <tr><td>值日 <code>/duties</code>（10）</td><td><code>GET /duties</code>、<code>GET /duties/current</code>、<code>GET /duties/history</code>、<code>GET /duties/semester</code></td><td>登录（读）</td></tr>
 <tr><td></td><td><code>PUT /duties/assignments</code>、<code>PUT /duties/semester</code>、<code>POST /duties/apply</code>、<code>POST /duties/rotation/undo</code>、<code>DELETE /duties/history</code>、<code>DELETE /duties/:id</code></td><td><code>duty:manage</code></td></tr>
 <tr><td>作业 <code>/homework</code>（3）</td><td><code>GET /homework</code></td><td>登录（每科带 <code>authors</code>（原始发布人）/ <code>lastUpdatedBy</code>，并带当天公告的 <code>title</code>）</td></tr>
@@ -181,8 +215,14 @@
 <tr><td></td><td><code>POST /homework/publish</code></td><td>路由层不卡；service 按科目逐条校验（<code>homework:manage</code> 或某一科，发错科 403）</td></tr>
 <tr><td>反馈 <code>/feedback</code>（5）</td><td><code>POST /feedback</code>、<code>GET /feedback/mine</code></td><td>登录（提交 / 看自己提交的；<strong>积分申诉强制实名</strong>）</td></tr>
 <tr><td></td><td><code>GET /feedback</code>、<code>PUT /feedback/:id/handle</code>、<code>DELETE /feedback/:id</code></td><td><code>feedback:manage</code> 或 <code>score:manage</code>（只有 <code>score:manage</code> 的人只看得到「申诉」）</td></tr>
-<tr><td>上传 / 静态 / 探活</td><td><code>POST /uploads/image</code></td><td>公告三项 + <code>homework:manage</code> + 9 个单科 任一</td></tr>
-<tr><td></td><td><code>GET /avatars/:id/:hash</code>、<code>GET /groups/:id/avatar/:hash</code>、<code>GET /uploads/...</code>、<code>GET /health</code></td><td>公开（带指纹的静态图 / 探活）</td></tr>
+<tr><td>自习室 <code>/study</code>（12）</td><td><code>GET /study/playlist-name</code></td><td>公开（歌单标题；上游本来就允许匿名查，保持同行为）</td></tr>
+<tr><td></td><td><code>GET /study/profiles</code>、<code>GET /study/meting</code></td><td>公开（聊天用的昵称 / 头像批量取；<code>meting</code> 是自建 meting 代理：歌单解析、音频 302、歌词、封面）</td></tr>
+<tr><td></td><td><code>GET /study/data</code>、<code>PUT /study/data</code>、<code>GET /study/calendar</code>、<code>PUT /study/calendar</code></td><td>登录（自习室自己的番茄钟 / 待办 / 日历；<code>PUT data</code> 带 <code>expectedRevision</code>，冲突回 409 + 远端数据）</td></tr>
+<tr><td></td><td><code>POST /study/messages/:id/recall</code>、<code>GET /study/me</code></td><td>登录（撤回自己 2 分钟内的消息，<code>study:moderate</code> 随时删；<code>me</code> 返回能不能管 / 有没有被封）</td></tr>
+<tr><td></td><td><code>GET /study/bans</code>、<code>POST /study/bans</code>、<code>DELETE /study/bans/:id</code></td><td><code>study:moderate</code>（封禁名单 / 封号 / 解封）</td></tr>
+<tr><td>上传 / 静态 / 探活（4）</td><td><code>POST /uploads/image</code></td><td>公告三项 + <code>homework:manage</code> + 9 个单科 任一</td></tr>
+<tr><td></td><td><code>GET /avatars/:id/:hash</code>、<code>GET /groups/:id/avatar/:hash</code>、<code>GET /health</code></td><td>公开（带指纹的静态图 / 探活）</td></tr>
+<tr><td></td><td><code>GET /uploads/...</code></td><td>公开，但<strong>不是路由</strong>：<code>app.ts</code> 的 <code>express.static</code>（公告 / 作业正文图片，按 <code>年-月</code> 存 <code>backend/uploads/</code>）</td></tr>
 <tr><td>管理 <code>/admin</code>（1）</td><td><code>POST /admin/weekly-reset</code></td><td><code>score:manage</code>（手动结算入口）</td></tr>
 </table>
 <hr />
@@ -239,6 +279,15 @@
 <li>改它会影响：首页本周值日小组、值日周列表、结算公告标题、历史存档周次 —— 四处同时变。</li>
 </ul>
 <p><strong>随机点名</strong>支持「自选抽取范围」：勾选名单存在浏览器（<code>localStorage</code> 键 <code>class-manager-rollcall-manual</code>），自选优先于「抽取范围」下拉；抽中者显示头像。</p>
+<p><strong>自习室（<code>/study</code>，2026-11-27 融合上游 StudyWithMiku）</strong></p>
+<ul>
+<li><strong>进站</strong>：主站侧边栏「自习室」→ <strong>新标签页</strong>打开 <code>/study</code>（不在 React 路由里，是外链）；后端托管 <code>study/dist</code>，vite preview 把 <code>/study</code>（含 ws）反代到 3001，<strong>整站对外仍只有 443 一个端口</strong>。</li>
+<li><strong>登录</strong>：直接读同源 <code>localStorage</code> 的 <code>class-manager-token</code>，资料走 <code>GET /api/auth/me</code>；没登录跳回主站 <code>/login</code>。<strong>还在用初始密码（123456 / teacher123）的账号，WS 握手也要拦</strong>——和主站 <code>passwordGate</code> 同一口径。</li>
+<li><strong>聊天协议</strong>（原生 WebSocket <code>/study/ws</code>，照搬上游）：上行 <code>ping</code> / <code>auth</code> / <code>username</code> / <code>load_history</code> / <code>chat</code>；下行 <code>hello</code>（带 caps）/ <code>history</code> / <code>history_chunk</code> / <code>chat</code> / <code>chat_ack</code> / <code>count</code> / <code>error</code>；本站额外加 <code>chat_recalled</code> / <code>banned</code> / <code>unbanned</code>。<strong>不是 Socket.IO</strong>。</li>
+<li><strong>撤回 / 封号</strong>：本人 2 分钟内、<code>study:moderate</code> 随时；撤回只打标记不真删，广播 <code>chat_recalled</code>。封号只封自习室（收到 <code>banned</code> 立即断开；解封发 <code>unbanned</code>），有效期 10 分钟 ~ 永久。</li>
+<li><strong>音乐</strong>：网易云走公共 meting 实例，但音频地址改成 <code>/api/study/meting?type=proxy</code>（每次播放实时解析 + 302 透传 Range，解决直链 20 分钟过期与「一打开从结尾播」）；<strong>QQ 走自建 <code>@meting/core</code></strong>（公共实例对 QQ 一律返回空）。歌词 / 封面地址带 <code>v=2</code> 绕开浏览器旧缓存。</li>
+<li><strong>人数</strong>：只统计已登录用户（游客连接不算），与主站 Socket.IO 的连接数<strong>按人去重</strong>后给顶栏。</li>
+</ul>
 <p><strong>公告与通知</strong></p>
 <p>发布公告 → 写 <code>Announcement</code> → 按类型给全班发 <code>Notification</code>（普通 4 秒、重要 10 秒、值日 7 秒、作业 8 秒、积分 5 秒、<strong>账号登录提醒 12 秒</strong>；弹窗在这四个入口都能点进详情页）。<strong>公告类型决定触达</strong>：普通 = 进公告栏 + 一条普通提醒；重要 = 红色醒目；值日 / 作业 = 对应页面维护，公告页只做跳转。</p>
 <blockquote>
@@ -260,7 +309,8 @@
 <hr />
 <h2>7. 前端结构</h2>
 <ul>
-<li><code>pages/</code>（17）— 每屏一个文件；<code>components/</code>（36 个文件）— 可复用件（<code>MarkdownEditor</code>、<code>ResponsiveList</code>、<code>FilterSearchBox</code>、<code>NightShiftPicker</code>、<code>NotificationToast</code>、<code>Avatar</code>（统一头像 / 首字占位）、<code>Podium</code>（前三名领奖台）、<code>feedback/feedbackMeta</code>（反馈页元数据）、<code>leaderboard/*</code>（从 <code>Leaderboard</code> 拆出来的子件：<code>StudentRankingTab</code>、<code>GroupRankingTab</code>、<code>ArchiveTab</code>、<code>DetailDialog</code>、<code>GroupDetailDialog</code>、<code>ScoreBar</code>、<code>DetailCell</code>（明细列：有权限给按钮、没权限显示「不可见」））…）。</li>
+<li><code>pages/</code>（18）— 每屏一个文件（含 2026-11-25 新增的 <code>ChangeLog.tsx</code>）；<code>components/</code>（38 个文件）— 可复用件（<code>MarkdownEditor</code>、<code>ResponsiveList</code>、<code>FilterSearchBox</code>、<code>NightShiftPicker</code>、<code>NotificationToast</code>、<code>Avatar</code>（统一头像 / 首字占位）、<code>Podium</code>（前三名领奖台）、<code>feedback/feedbackMeta</code>（反馈页元数据）、<code>leaderboard/*</code>（从 <code>Leaderboard</code> 拆出来的子件：<code>StudentRankingTab</code>、<code>GroupRankingTab</code>、<code>ArchiveTab</code>、<code>DetailDialog</code>、<code>GroupDetailDialog</code>、<code>ScoreBar</code>、<code>DetailCell</code>（明细列：有权限给按钮、没权限显示「不可见」））…）。</li>
+<li><code>study/</code>（第二个前端，约 1 万行）：上游 StudyWithMiku 的 <strong>Vue3 + Vite</strong> 子应用，<code>base = /study/</code>，<strong>单独构建</strong>（<code>study/dist</code> 由后端托管）。它不认识 React 那套组件 / 权限工具，改它别把主站的东西引进去。</li>
 <li><code>services/</code> 只负责发请求（axios 封装在 <code>api.ts</code>，统一错误处理 + 401 拦截）。</li>
 <li><code>utils/</code>（11）：<code>permissions.ts</code>（权限镜像）、<code>markdown.ts</code>、<code>dateStrings.ts</code>（中文日期）、<code>avatar.ts</code>、<code>studentSort.ts</code>、<code>studentSearch.ts</code>、<code>dutyNotice.ts</code>。</li>
 <li><strong>单一口径工具（别自己再写一套）</strong>：<code>studentSort.ts</code>（学号数值序）、<code>studentSearch.ts</code>（学生搜索）、<code>dutyNotice.ts</code>（值日公告文字）；后端对应 <code>utils/ranking.ts</code>、<code>utils/dutyNotice.ts</code>。<strong>双端必须同步的</strong>（权限码 / 共享常量 / 值日公告文字）由 <code>工具\check-parity.mjs</code> 自动比对。</li>
@@ -301,7 +351,7 @@
 <li><strong>不要热拷贝正在使用的文件</strong>：PostgreSQL 的 <code>data</code> 目录、Chatbox 的数据库、备份 <code>sql</code> 都不行（会得到半截文件）。Chatbox 的文件在运行时会 <code>EBUSY</code>。</li>
 <li><strong>Prisma schema 只认 <code>//</code> 注释</strong>，不支持 <code>/** */</code>。</li>
 <li><strong>笔记本的 <code>node_modules</code> 类型更严</strong>（例：Fluent 的 <code>SearchBox</code> 不接受 <code>label</code>）→ 前端改完必须在 <code>Z:</code> 上再跑一次 <code>tsc</code>。</li>
-<li><strong><code>Z:</code> 是什么、路径长什么样</strong>：<code>Z:</code> = 笔记本 D 盘的共享（<code>\\192.0.2.1.10\d</code>），项目就在 <strong><code>Z:\class-manager\class-manager</code></strong> —— <strong>两层同名</strong>，最容易少写一层。</li>
+<li><strong><code>Z:</code> 是什么、路径长什么样</strong>：<code>Z:</code> = 笔记本 D 盘的共享（<code>\\192.0.2.10\d</code>，2026-11 换路由器后从 <code>192.0.2.1.10</code> 变过来），项目就在 <strong><code>Z:\class-manager\class-manager</code></strong> —— <strong>两层同名</strong>，最容易少写一层。</li>
 <li><strong>不要在 <code>Z:</code> 上直接跑 <code>prisma generate</code></strong>（2026-09-30 实测会卡住）：生成会覆盖 <code>node_modules/.prisma/client/query_engine-*.dll</code>，而笔记本上的网站正在运行、文件被占用 → EPERM / 一直等。改了 schema（新增字段）就只需靠笔记本那次 <code>-Rebuild</code>（它的顺序天然是「停服务 → prisma generate → tsc → db push」）。</li>
 <li><strong>PowerShell 抓网页中文会乱码</strong>：<code>Invoke-WebRequest</code> 按 <strong>Latin-1</strong> 解码中文 → 要 <code>-OutFile</code> 落盘，再用 <code>[IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)</code> 读；另：<strong>命令行里直接写中文当匹配串也不可靠</strong>（会被转码），要匹配中文用 <code>[char]0xXXXX</code> 拼。</li>
 <li><strong>行尾混用 CRLF / LF</strong>：<code>feedbackService.ts</code>、<code>Leaderboard.tsx</code>、<code>Feedback.tsx</code>、<code>types/index.ts</code> 原本是 CRLF（2026-09-30 统一成 LF）→ 用「精确文本替换」类工具改这些文件时，搜索串的行尾对不上就会报「找不到」，先看行尾再改。</li>
