@@ -185,8 +185,9 @@ export const deleteGroup = async (id: number) => {
 /**
  * 批量删除小组（2026-10-16 新增，给「小组管理 → 批量删除」用）。
  *
- * 逐个走 `deleteGroup`：组员变未分组、组长身份收回、**该小组的积分记录跟着一起删**（表上是级联）。
- * 删不掉的（比如小组已经被别处删了）跳过并带原因返回，不整批失败。
+ * 逐个走 `deleteGroup`：组员变未分组、组长身份收回；**还有未结算积分记录的小组会被拦下**
+ * （2026-12-02 起，防 Cascade 连带删记录）。
+ * 删不掉的（比如小组已经被别处删了、还有没结算的分）跳过并带原因返回，不整批失败。
  */
 export const deleteGroups = async (ids: number[]) => {
   const unique = [...new Set(ids)];
