@@ -22,7 +22,7 @@ import Podium from '../Podium';
 import ResponsiveList from '../ResponsiveList';
 import ScoreBadge from '../ScoreBadge';
 import LoadingSpinner from '../LoadingSpinner';
-import { formatDate } from '../../utils/format';
+import { formatDate, formatScore, scoreColor } from '../../utils/format';
 import * as scoreService from '../../services/scoreService';
 import { getErrorMessage } from '../../services/api';
 import type { Group, LeaderboardRow, WeeklyArchive } from '../../types';
@@ -232,20 +232,38 @@ const ArchiveTab = ({
       },
       { key: 'name', name: '小组', minWidth: 120, maxWidth: 180, onRender: (item: { name: string }) => item.name },
       {
-        // 2026-12-02：平均分是第 1 排序键，放在小组总分前面（和历史榜、现役榜口径一致）
+        // 2026-12-02：平均分是主指标 → 用原来「小组总分」那种绿色大号；总分改灰字（和现役榜一致）
         key: 'average',
         name: '平均分',
-        minWidth: 86,
-        maxWidth: 110,
-        onRender: (item: { total: number; members: { score: number }[] }) =>
-          item.members.length > 0 ? (item.total / item.members.length).toFixed(2) : '—',
+        minWidth: 96,
+        maxWidth: 120,
+        onRender: (item: { total: number; members: { score: number }[] }) => {
+          if (item.members.length === 0) return <Text styles={{ root: { color: '#a19f9d' } }}>—</Text>;
+          const average = item.total / item.members.length;
+          return (
+            <Text
+              styles={{
+                root: {
+                  color: scoreColor(average),
+                  fontWeight: 600,
+                  fontSize: 20,
+                  fontVariantNumeric: 'tabular-nums',
+                },
+              }}
+            >
+              {average.toFixed(2)}
+            </Text>
+          );
+        },
       },
       {
         key: 'total',
         name: '小组总分',
-        minWidth: 100,
-        maxWidth: 120,
-        onRender: (item: { total: number }) => <ScoreBadge value={item.total} />,
+        minWidth: 96,
+        maxWidth: 115,
+        onRender: (item: { total: number }) => (
+          <Text styles={{ root: { fontWeight: 600, color: '#605e5c' } }}>{formatScore(item.total)}</Text>
+        ),
       },
       {
         key: 'members',

@@ -14,6 +14,7 @@ import DetailCell from './DetailCell';
 import FilterSearchBox from '../FilterSearchBox';
 import Podium from '../Podium';
 import ScoreBadge from '../ScoreBadge';
+import { formatScore, scoreColor } from '../../utils/format';
 import type { GroupLeaderboardRow } from '../../types';
 
 interface Props {
@@ -84,23 +85,39 @@ const GroupRankingTab = ({
       },
       { key: 'members', name: '人数', minWidth: 60, maxWidth: 80, onRender: (item: GroupLeaderboardRow) => item.memberCount },
       {
-        // 2026-12-02（站长改规则）：平均分是第 1 排序键，所以放在小组总分**前面**（站长要求）
+        // 2026-12-02 站长：平均分是主指标，用原来「小组总分」那种**绿色大号**样式；总分配灰字
         key: 'average',
         name: '平均分',
-        minWidth: 86,
-        maxWidth: 110,
-        onRender: (item: GroupLeaderboardRow) => (
-          <Text styles={{ root: { fontWeight: 600, color: '#605e5c' } }}>
-            {item.memberCount > 0 ? (item.score / item.memberCount).toFixed(2) : '—'}
-          </Text>
-        ),
+        minWidth: 96,
+        maxWidth: 120,
+        onRender: (item: GroupLeaderboardRow) => {
+          if (item.memberCount <= 0) return <Text styles={{ root: { color: '#a19f9d' } }}>—</Text>;
+          const average = item.score / item.memberCount;
+          return (
+            <Text
+              styles={{
+                root: {
+                  color: scoreColor(average),
+                  fontWeight: 600,
+                  fontSize: 20,
+                  fontVariantNumeric: 'tabular-nums',
+                },
+              }}
+            >
+              {average.toFixed(2)}
+            </Text>
+          );
+        },
       },
       {
         key: 'score',
         name: '小组总分',
-        minWidth: 100,
-        maxWidth: 120,
-        onRender: (item: GroupLeaderboardRow) => <ScoreBadge value={item.score} size="large" />,
+        minWidth: 96,
+        maxWidth: 115,
+        // 2026-12-02 站长：总和平均分换个样式——总分就用原来平均分那种灰色小字
+        onRender: (item: GroupLeaderboardRow) => (
+          <Text styles={{ root: { fontWeight: 600, color: '#605e5c' } }}>{formatScore(item.score)}</Text>
+        ),
       },
       {
         key: 'deduction',
