@@ -232,20 +232,20 @@ const ArchiveTab = ({
       },
       { key: 'name', name: '小组', minWidth: 120, maxWidth: 180, onRender: (item: { name: string }) => item.name },
       {
-        key: 'total',
-        name: '小组总分',
-        minWidth: 100,
-        maxWidth: 120,
-        onRender: (item: { total: number }) => <ScoreBadge value={item.total} />,
-      },
-      {
-        // 2026-12-02：平均分显示 2 位小数，和现役榜、排序口径一致
+        // 2026-12-02：平均分是第 1 排序键，放在小组总分前面（和历史榜、现役榜口径一致）
         key: 'average',
         name: '平均分',
         minWidth: 86,
         maxWidth: 110,
         onRender: (item: { total: number; members: { score: number }[] }) =>
           item.members.length > 0 ? (item.total / item.members.length).toFixed(2) : '—',
+      },
+      {
+        key: 'total',
+        name: '小组总分',
+        minWidth: 100,
+        maxWidth: 120,
+        onRender: (item: { total: number }) => <ScoreBadge value={item.total} />,
       },
       {
         key: 'members',
@@ -426,7 +426,9 @@ const ArchiveTab = ({
                 entries={archiveGroupPodiumRows.map((r) => ({
                   key: r.rank,
                   name: r.name,
-                  sub: `${r.members?.length ?? 0} 人`,
+                  sub: `${r.members?.length ?? 0} 人 · 均 ${
+                    (r.members?.length ?? 0) > 0 ? (r.total / (r.members?.length ?? 1)).toFixed(2) : '0.00'
+                  }`,
                   score: r.total,
                   avatarSrc: r.avatarUrl,
                   square: true,

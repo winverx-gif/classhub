@@ -84,6 +84,25 @@ const GroupRankingTab = ({
       },
       { key: 'members', name: '人数', minWidth: 60, maxWidth: 80, onRender: (item: GroupLeaderboardRow) => item.memberCount },
       {
+        // 2026-12-02（站长改规则）：平均分是第 1 排序键，所以放在小组总分**前面**（站长要求）
+        key: 'average',
+        name: '平均分',
+        minWidth: 86,
+        maxWidth: 110,
+        onRender: (item: GroupLeaderboardRow) => (
+          <Text styles={{ root: { fontWeight: 600, color: '#605e5c' } }}>
+            {item.memberCount > 0 ? (item.score / item.memberCount).toFixed(2) : '—'}
+          </Text>
+        ),
+      },
+      {
+        key: 'score',
+        name: '小组总分',
+        minWidth: 100,
+        maxWidth: 120,
+        onRender: (item: GroupLeaderboardRow) => <ScoreBadge value={item.score} size="large" />,
+      },
+      {
         key: 'deduction',
         name: '本周扣分',
         minWidth: 90,
@@ -97,25 +116,6 @@ const GroupRankingTab = ({
               没扣过
             </Text>
           ),
-      },
-      {
-        key: 'score',
-        name: '小组总分',
-        minWidth: 100,
-        maxWidth: 120,
-        onRender: (item: GroupLeaderboardRow) => <ScoreBadge value={item.score} size="large" />,
-      },
-      {
-        // 2026-12-02（站长改规则）：平均分升成第 1 排序键，显示 2 位小数（精确到 0.01）
-        key: 'average',
-        name: '平均分',
-        minWidth: 86,
-        maxWidth: 110,
-        onRender: (item: GroupLeaderboardRow) => (
-          <Text styles={{ root: { fontWeight: 600, color: '#605e5c' } }}>
-            {item.memberCount > 0 ? (item.score / item.memberCount).toFixed(2) : '—'}
-          </Text>
-        ),
       },
       {
         key: 'detail',
@@ -173,7 +173,7 @@ const GroupRankingTab = ({
           entries={podiumRows.map((r) => ({
             key: r.groupId,
             name: r.groupName,
-            sub: `${r.memberCount} 人`,
+            sub: `${r.memberCount} 人 · 均 ${(r.memberCount > 0 ? r.score / r.memberCount : 0).toFixed(2)}`,
             score: r.score,
             avatarSrc: r.avatarUrl,
             square: true,
