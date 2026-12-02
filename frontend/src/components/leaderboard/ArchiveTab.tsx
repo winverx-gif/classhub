@@ -444,10 +444,9 @@ const ArchiveTab = ({
                 entries={archiveGroupPodiumRows.map((r) => ({
                   key: r.rank,
                   name: r.name,
-                  sub: `${r.members?.length ?? 0} 人 · 均 ${
-                    (r.members?.length ?? 0) > 0 ? (r.total / (r.members?.length ?? 1)).toFixed(2) : '0.00'
-                  }`,
-                  score: r.total,
+                  sub: `${r.members?.length ?? 0} 人 · 总分 ${formatScore(r.total)}`,
+                  score: (r.members?.length ?? 0) > 0 ? r.total / (r.members?.length ?? 1) : 0,
+                  scoreText: ((r.members?.length ?? 0) > 0 ? r.total / (r.members?.length ?? 1) : 0).toFixed(2),
                   avatarSrc: r.avatarUrl,
                   square: true,
                   rank: r.rank,

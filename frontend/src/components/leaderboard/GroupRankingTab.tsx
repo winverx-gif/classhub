@@ -190,8 +190,9 @@ const GroupRankingTab = ({
           entries={podiumRows.map((r) => ({
             key: r.groupId,
             name: r.groupName,
-            sub: `${r.memberCount} 人 · 均 ${(r.memberCount > 0 ? r.score / r.memberCount : 0).toFixed(2)}`,
-            score: r.score,
+            sub: `${r.memberCount} 人 · 总分 ${formatScore(r.score)}`,
+            score: r.memberCount > 0 ? r.score / r.memberCount : 0,
+            scoreText: (r.memberCount > 0 ? r.score / r.memberCount : 0).toFixed(2),
             avatarSrc: r.avatarUrl,
             square: true,
             rank: r.rank,

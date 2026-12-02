@@ -18,6 +18,7 @@
 import { DefaultButton, Stack, Text } from '@fluentui/react';
 import Avatar from './Avatar';
 import ScoreBadge from './ScoreBadge';
+import { scoreColor } from '../utils/format';
 
 export interface PodiumEntry {
   key: string | number;
@@ -26,6 +27,11 @@ export interface PodiumEntry {
   /** 名字下面的小字（昵称 · 学号 / 人数等） */
   sub?: string;
   score: number;
+  /**
+   * 大数字的显示文本（2026-12-02）：小组榜改为按平均分排名后，要显示「11.00」这种两位小数，
+   * 不能再用 ScoreBadge 的整数格式。传了它就用它，没传还是走 ScoreBadge（学生榜不受影响）。
+   */
+  scoreText?: string;
   avatarSrc?: string | null;
   /** 小组头像用圆角方形 */
   square?: boolean;
@@ -125,7 +131,22 @@ const Podium = ({ entries }: { entries: PodiumEntry[] }) => {
                       {entry.sub}
                     </Text>
                   )}
-                  <ScoreBadge value={entry.score} size={row.rank === 1 ? 'large' : undefined} />
+                  {entry.scoreText ? (
+                    <Text
+                      styles={{
+                        root: {
+                          color: scoreColor(entry.score),
+                          fontWeight: 600,
+                          fontSize: row.rank === 1 ? 20 : 14,
+                          fontVariantNumeric: 'tabular-nums',
+                        },
+                      }}
+                    >
+                      {entry.scoreText}
+                    </Text>
+                  ) : (
+                    <ScoreBadge value={entry.score} size={row.rank === 1 ? 'large' : undefined} />
+                  )}
                   {entry.onDetail && (
                     <DefaultButton
                       text="看明细"
