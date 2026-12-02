@@ -37,8 +37,8 @@ const groupIdArg = readArg('--group-id');
 const backupArg = readArg('--backup');
 const fallbackGroupArg = readArg('--fallback-group'); // 学生现在没有小组时，记录先放到这个组
 
-/** 找最新备份 */
-const latestBackup = () => {
+/** 备份目录里的 .sql，按时间从旧到新 */
+const listBackups = () => {
   const dir = path.join(__dirname, '..', '..', 'backups');
   if (!fs.existsSync(dir)) throw new Error(`找不到备份目录：${dir}`);
   const files = fs
@@ -46,7 +46,7 @@ const latestBackup = () => {
     .filter((f) => f.startsWith('class_manager_') && f.endsWith('.sql'))
     .sort();
   if (files.length === 0) throw new Error(`备份目录是空的：${dir}`);
-  return path.join(dir, files[files.length - 1]);
+  return files.map((f) => path.join(dir, f));
 };
 
 const unescape = (s) =>
@@ -97,9 +97,39 @@ const loadDump = (file) => {
 };
 
 const main = async () => {
-  const backupFile = backupArg ? path.resolve(backupArg) : latestBackup();
+  const matches = (g) => (groupArg ? g.name === groupArg : g.id === Number(groupIdArg));
+
+  let backupFile;
+  let dump;
+  if (backupArg) {
+    backupFile = path.resolve(backupArg);
+    dump = loadDump(backupFile);
+  } else if (groupArg || groupIdArg) {
+    // 2026-12-02 起：不指定备份时，**从新到旧找第一份包含这个组的**。
+    // 不能直接拿最新一份：事故当天 22:00 的新备份里已经没有这个组了。
+    const candidates = listBackups().reverse();
+    for (const file of candidates) {
+      const candidate = loadDump(file);
+      if (candidate.groups.some(matches)) {
+        backupFile = file;
+        dump = candidate;
+        break;
+      }
+    }
+    if (!dump) {
+      console.log('所有备份里都没有这个小组。可用的小组（最新备份里）：');
+      const latest = loadDump(candidates[0]);
+      console.table(latest.groups.map((g) => ({ id: g.id, 组名: g.name })));
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`自动选备份：${backupFile}`);
+  } else {
+    backupFile = listBackups().pop();
+    dump = loadDump(backupFile);
+  }
+
   console.log(`备份：${backupFile}`);
-  const dump = loadDump(backupFile);
 
   // 某个学生在那份备份里属于哪个组（用来显示「旧组」）
   const oldGroupOf = new Map(dump.users.map((u) => [u.id, u.groupId]));
