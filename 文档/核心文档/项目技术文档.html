@@ -256,6 +256,7 @@
 <p>   - ⚠️ <strong>换小组时积分要跟着人走</strong>（2026-12-02 修的事故）：<code>utils/scoreGroup.ts</code> 的 <code>claimUnarchivedScores()</code></p>
 <p>     在事务里把 <code>archived=false</code> 的记录改到新组；<code>addMember</code> / <code>assignGroupsBatch</code> / <code>updateStudent</code> 三个入口都要走它。</p>
 <p>     漏掉的话就是「新组看不到分、旧组白拿」，严重时删旧组会连带删记录（<code>ScoreRecord.group</code> 是 Cascade）。</p>
+<p>     <code>deleteGroup</code> 现在也会拦「还有未结算记录的小组」，先把人移走或先结算。</p>
 <ul class="num">
 <li>结算（手动按钮或 cron 周五 23:59:59，默认<strong>手动</strong>）：把本周汇总写进 <code>WeeklyArchive.snapshot</code> → 记录标 <code>archived=true</code>（等效清零）→ 发一条普通公告。</li>
 </ul>

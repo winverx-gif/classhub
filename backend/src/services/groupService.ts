@@ -151,6 +151,20 @@ export const updateGroup = async (
 };
 
 export const deleteGroup = async (id: number) => {
+  /**
+   * 2026-12-02（事故补刀）：`ScoreRecord.group` 是 `onDelete: Cascade`，
+   * 删小组会把挂在这个组名下的积分记录一起删掉 —— 这次「换小组把分弄丢」很可能就是
+   * 「把人换走 → 旧组空了 → 删掉旧组」这条链路。
+   * 所以：只要还有**没结算**的记录，就不许删；先把人移走（分数会跟着人走）或先结算。
+   * 已归档的历史记录允许跟着删 —— 每周的 `WeeklyArchive` 快照里还留着那一周的榜。
+   */
+  const liveScores = await prisma.scoreRecord.count({ where: { groupId: id, archived: false } });
+  if (liveScores > 0) {
+    throw ApiError.badRequest(
+      `这个小组还挂着 ${liveScores} 条没结算的积分记录，删掉会丢分：先把组员移到别的小组（分数会跟着人走），或者先结算本周积分，再删这个小组。`,
+    );
+  }
+
   const members = await prisma.user.findMany({
     where: { groupId: id },
     select: { id: true, role: true, roles: true },
