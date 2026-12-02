@@ -93,7 +93,7 @@
 <p>  utils/ranking.ts     名次与学号排序的单一口径（前端镜像 utils/studentSort.ts）</p>
 <p>  utils/dutyNotice.ts  值日公告文字（前端有一份，两边必须一致，见 工具\check-parity.mjs）</p>
 <p>  utils/constants.ts   科目表、值日预设、周计算 getWeekStart / getWeekNumber（日历周次）/ getSemesterWeekNumber（开学第几周，对外显示用它）</p>
-<p>scripts/               备份、恢复演练、上线体检、导入名单、清理演示数据</p>
+<p>scripts/               备份、恢复演练、上线体检、导入名单、清理演示数据、修「分挂旧组」（fix-group-scores.js）</p>
 <p>prisma/schema.prisma   20 张表</p>
 <p>```</p>
 <p><strong>分层约定</strong>：<code>routes</code> 只做校验与转发 → <code>controllers</code> 判权限、取参数、调 service → <code>services</code> 碰数据库、写业务规则。<strong>权限要判两次</strong>：菜单/按钮藏一次（前端），service 或 controller 再判一次（后端），否则接口能被直接调用。</p>
@@ -247,12 +247,15 @@
 <p><strong>积分：记分 → 榜单 → 结算 → 归档</strong></p>
 <ul class="num">
 <li>加减分写 <code>ScoreRecord</code>，带 <code>weekStart</code>，并通知（组内加成分只通知本组）。</li>
-<li><strong>榜单排序</strong>（2026-10-18 站长定，<strong>只管小组榜</strong>）：</li>
+<li><strong>榜单排序</strong>（<strong>只管小组榜</strong>；规则 2026-12-02 站长重新定，替换 10-18 的 5 级）：</li>
 </ul>
-<p>   - <strong>小组榜（5 级）</strong>：① 总分降 → ② 同分 → 本周<strong>扣分少</strong>的在前（0 最靠前）→ ③ 再同 → <strong>平均分</strong>（总分 ÷ 人数，<strong>保留 1 位小数</strong>）高的在前 → ④ 再同 → 按<strong>组名拼音</strong> → ⑤ 以上全一样才<strong>并列</strong>（同名次、<strong>不跳号</strong>，例：5、5、6）。</p>
+<p>   - <strong>小组榜（4 级）</strong>：① <strong>平均分</strong>（总分 ÷ 人数，<strong>保留 2 位小数</strong>，精确到 0.01）高的在前 → ② 平均分相同 → <strong>总分</strong>高的在前 → ③ 再同 → 未结算期<strong>扣分少</strong>的在前（0 最靠前）→ ④ 再同 → 按<strong>组名首字（拼音）</strong>；四条全一样才<strong>并列</strong>（同名次、<strong>不跳号</strong>，例：5、5、6）。</p>
 <p>   - <strong>学生榜</strong>：总分 → 同分按<strong>学号升序</strong>（数字按数值比）→ 都一样才并列。<strong>学生榜不走平均分规则</strong>。</p>
 <p>   - 口径唯一来源：后端 <code>utils/ranking.ts</code> 的 <code>sortGroups</code> / <code>groupAverage</code> / <code>groupRankKey</code>；前端历史存档 <code>ArchiveTab.tsx</code> 按同一规则<strong>复算</strong>（快照里没存平均分，用 <code>total ÷ members.length</code> 现算）。</p>
-<p>   - 界面：<strong>小组排行榜</strong>和<strong>历史小组榜</strong>都多一列「<strong>平均分</strong>」；规则原文就印在「小组排行榜」表格下方（不用去翻文档）。</p>
+<p>   - 界面：<strong>小组排行榜</strong>和<strong>历史小组榜</strong>都多一列「<strong>平均分</strong>」（2 位小数）；规则原文就印在「小组排行榜」表格下方（不用去翻文档）。</p>
+<p>   - ⚠️ <strong>换小组时积分要跟着人走</strong>（2026-12-02 修的事故）：<code>utils/scoreGroup.ts</code> 的 <code>claimUnarchivedScores()</code></p>
+<p>     在事务里把 <code>archived=false</code> 的记录改到新组；<code>addMember</code> / <code>assignGroupsBatch</code> / <code>updateStudent</code> 三个入口都要走它。</p>
+<p>     漏掉的话就是「新组看不到分、旧组白拿」，严重时删旧组会连带删记录（<code>ScoreRecord.group</code> 是 Cascade）。</p>
 <ul class="num">
 <li>结算（手动按钮或 cron 周五 23:59:59，默认<strong>手动</strong>）：把本周汇总写进 <code>WeeklyArchive.snapshot</code> → 记录标 <code>archived=true</code>（等效清零）→ 发一条普通公告。</li>
 </ul>
@@ -300,12 +303,18 @@
 <p><strong>作业</strong></p>
 <p>同一天同一科目<strong>覆盖式更新</strong>（不是新发一条），全部科目重拼成一条 <code>type=homework</code> 公告。</p>
 <ul>
+<li><strong>草稿自动保存</strong>（2026-12-02）：按日期存浏览器 <code>localStorage</code>（<code>class-manager-homework-draft:&lt;日期&gt;</code>），</li>
+</ul>
+<p>  防抖 800ms，发布成功即清；打开时若恢复过草稿，顶部会提示并给「丢掉草稿」。</p>
+<ul>
 <li><strong>谁发布的</strong>：重新发布时<strong>保留这一科原来的 <code>authorId</code></strong>（原始发布人 / 课代表），只用 <code>updatedById</code> 记「最后改动的人」——所以「作业汇总」里显示的是「由 X 发布」，别人改过再补一句「最后由 Y 更新」（2026-09-30 第 4、5 条）。</li>
 <li><strong>一天一条公告</strong>：找「当天那条」的条件是「就是那天创建的（<code>createdAt</code> 落在那天内）」或「标题对得上」；编辑作业时把这条公告的 <code>title</code> 回填到标题框（第 6 条）。</li>
 </ul>
 <p><strong>Markdown（自实现）</strong></p>
 <p><code>frontend/src/utils/markdown.ts</code> 自己写渲染器：嵌套列表、表格对齐、转义、自动链接、引用、代码块、<strong>单个换行即换行（GitHub 风格 breaks）</strong>、软回退的 <code>$公式$</code>（KaTeX 按需从 CDN 加载）。<strong>安全</strong>：正文 / 行内代码 / 链接文字 / 图片 alt·title 全部做 HTML 转义（2026-09-28 修正；以前注释写了但漏做，而正文是用 <code>dangerouslySetInnerHTML</code> 渲染的）、<code>javascript:</code> 链接拦截、图片 <code>loading=lazy</code>。</p>
 <p><strong>正文插图片</strong>：编辑器工具栏「插入图片」= 选本地文件（也能 Ctrl+V 粘贴截图）→ 前端压缩（最长边 1280px 的 JPEG）→ <code>POST /api/uploads/image</code> → 返回站内地址。</p>
+<p><strong>有序列表自动接序号</strong>（2026-12-02）：<code>MarkdownEditor</code> 的 <code>onKeyDown</code> 在「<code>1. </code>」这类行尾按回车时自动补「<code>2. </code>」，</p>
+<p>空条目再回车退出列表；<code>event.nativeEvent.isComposing</code> 为真时不管（不打断中文输入法）。</p>
 <hr />
 <h2>7. 前端结构</h2>
 <ul>

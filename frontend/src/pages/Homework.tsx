@@ -11,7 +11,7 @@ import {
   Text,
   TextField,
 } from '@fluentui/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as homeworkService from '../services/homeworkService';
 import { alertDialog, confirmDialog } from '../utils/confirmDialog';
@@ -41,6 +41,41 @@ const FALLBACK_SUBJECTS: SubjectOption[] = HOMEWORK_SUBJECTS.map((subject) => ({
 
 const emptyDraft = (subjects: SubjectOption[]): Draft =>
   Object.fromEntries(subjects.map((subject) => [subject.key, [] as string[]]));
+
+/* ================= 2026-12-02：作业草稿自动保存 ================= */
+
+/**
+ * 草稿存在**浏览器本机**（localStorage），按「哪一天」分开存：
+ *   · 写一半关掉页面 / 手滑刷新 → 回来还在；
+ *   · 发布成功就清掉，下次打开看到的是已发布的内容；
+ *   · 换设备 / 清浏览器数据就没了 —— 所以只是防误关，不是云同步。
+ */
+const DRAFT_KEY_PREFIX = 'class-manager-homework-draft:';
+
+interface StoredDraft {
+  draft: Draft;
+  title: string;
+  mdItems: string[];
+  savedAt: number;
+}
+
+const readStoredDraft = (key: string): StoredDraft | null => {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredDraft;
+    return parsed && typeof parsed === 'object' && parsed.draft ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const cloneDraft = (source: Draft): Draft =>
+  Object.fromEntries(Object.entries(source).map(([subject, items]) => [subject, [...items]]));
+
+/** 草稿里有没有真的写了东西（只有空行不算） */
+const draftHasContent = (draft: Draft) =>
+  Object.values(draft).some((items) => (items ?? []).some((text) => text.trim()));
 
 /** 真正写了内容的条数（空行不算） */
 const filled = (list: string[] | undefined) => (list ?? []).filter((item) => item.trim()).length;
@@ -94,6 +129,15 @@ const Homework = () => {
   /** 哪几条作业在用「多行 / Markdown」编辑（键：科目-序号，2026-09-23 新增） */
   const [mdItems, setMdItems] = useState<string[]>([]);
 
+  /* —— 作业草稿（2026-12-02）：按日期存本机，发布成功就清 —— */
+  const draftKey = `${DRAFT_KEY_PREFIX}${dayParam ?? todayIso}`;
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const [restoredDraft, setRestoredDraft] = useState(false);
+  /** 打开页面时的那份内容：用来判断「有没有改过」，没改过就不写草稿 */
+  const baselineRef = useRef<{ draft: Draft; title: string; mdItems: string[] } | null>(null);
+  /** 后端返回的「已发布内容」：点「丢掉草稿」时回到这一份 */
+  const publishedRef = useRef<{ draft: Draft; title: string } | null>(null);
+
   // 打开时：① 问后端「我能布置哪几科」 ② 把「今天已经发布过的作业」读回来，方便改完重发
   useEffect(() => {
     if (!allowed) {
@@ -122,21 +166,49 @@ const Homework = () => {
         });
         if (cancelled) return;
 
+        // 2026-12-02：本机要对这一天还留着草稿，就用草稿盖掉「已发布的内容」——
+        // 那是上一次没发布成功的编辑，不能因为刷新/误关就丢了。
+        const publishedDraft = cloneDraft(next);
+        const publishedTitle = today?.title ?? '';
+        const stored = readStoredDraft(draftKey);
+        const hasStoredDraft = Boolean(stored && (draftHasContent(stored.draft) || (stored.title ?? '').trim()));
+        let restoredTitle = publishedTitle;
+        let restoredMdItems: string[] = [];
+        if (stored && hasStoredDraft) {
+          Object.entries(stored.draft).forEach(([subject, items]) => {
+            if (!Array.isArray(items)) return;
+            if (items.some((text) => typeof text === 'string' && text.trim())) next[subject] = items;
+          });
+          restoredTitle = stored.title || publishedTitle;
+          restoredMdItems = Array.isArray(stored.mdItems) ? stored.mdItems : [];
+          setMdItems(restoredMdItems);
+          setSavedAt(stored.savedAt ? new Date(stored.savedAt) : new Date());
+          setRestoredDraft(true);
+        }
+        // 有草稿时，基准 = 「已发布的内容」：这样草稿本身算「改过」，不会被自动清理掉
+        baselineRef.current = hasStoredDraft
+          ? { draft: cloneDraft(publishedDraft), title: publishedTitle, mdItems: [] }
+          : { draft: cloneDraft(next), title: restoredTitle, mdItems: [...restoredMdItems] };
+        publishedRef.current = { draft: publishedDraft, title: publishedTitle };
+
         setDayData(today && today.total > 0 ? today : null);
         setDraft(next);
         // 2026-09-30（站长第 6 条）：这一天的作业已经发过 → 把那条公告的标题回填到标题框，
         // 不用每次重新输（自己另起了标题的话，回填的就是那个标题）。
-        if (today?.title) setTitle(today.title);
+        if (restoredTitle) setTitle(restoredTitle);
         const mineKeys = (options.length > 0 ? options : FALLBACK_SUBJECTS).map((item) => item.key);
         setFinished(mineKeys.filter((key) => filled(next[key]) > 0));
         const firstPending = mineKeys.find((key) => filled(next[key]) === 0);
         if (firstPending) setCurrent(firstPending);
 
-        if (today && today.total > 0) {
+        if (today && today.total > 0 && !hasStoredDraft) {
           setNotice(
             `${dayLabel}已经发布过 ${today.total} 条作业（共 ${today.subjectCount ?? today.subjects.length} 科，含别的课代表发的科目，` +
               '公告里能看到全部）；改完再点一次「发布作业」只会覆盖你自己负责的科目，不会动别人的。',
           );
+        }
+        if (stored && hasStoredDraft) {
+          setNotice(`已恢复 ${dayLabel}的草稿（自动保存于 ${new Date(stored.savedAt || Date.now()).toLocaleString('zh-CN')}）。`);
         }
       } catch (err) {
         if (!cancelled) setError(getErrorMessage(err));
@@ -147,7 +219,51 @@ const Homework = () => {
     return () => {
       cancelled = true;
     };
-  }, [allowed, dayParam]);
+  }, [allowed, dayParam, draftKey]);
+
+  /**
+   * 改了内容就自动存草稿（防抖 800ms，2026-12-02）
+   * 和「刚打开时的内容」完全一样就不写 —— 否则每次打开页面都会把已发布的内容存成草稿。
+   */
+  useEffect(() => {
+    if (!allowed || loading) return;
+    const baseline = baselineRef.current;
+    // 还没成功加载过（比如接口报错）就别碰草稿，免得把上次的草稿清掉
+    if (!baseline) return;
+    const snapshot = JSON.stringify({ draft, title, mdItems });
+    if (snapshot === JSON.stringify(baseline) || !draftHasContent(draft)) {
+      localStorage.removeItem(draftKey);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({ draft, title, mdItems, savedAt: Date.now() }));
+        setSavedAt(new Date());
+      } catch {
+        /* 存不下（隐私模式 / 配额满）就算了，不能影响写作业 */
+      }
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [allowed, loading, draft, title, mdItems, draftKey]);
+
+  /** 丢掉本机草稿，回到「已发布的内容」（只在打开时恢复过草稿才显示这个按钮） */
+  const discardDraft = () => {
+    localStorage.removeItem(draftKey);
+    const published = publishedRef.current;
+    if (published) {
+      setDraft(published.draft);
+      setTitle(published.title);
+      const mineKeys = subjects.map((subject) => subject.key);
+      setFinished(mineKeys.filter((key) => filled(published.draft[key]) > 0));
+    }
+    setMdItems([]);
+    setSavedAt(null);
+    setRestoredDraft(false);
+    baselineRef.current = published
+      ? { draft: cloneDraft(published.draft), title: published.title, mdItems: [] }
+      : null;
+    setNotice('已丢掉本机草稿，回到「已发布的内容」。');
+  };
 
   const addItem = (subject: string) =>
     setDraft((prev) => ({ ...prev, [subject]: [...(prev[subject] ?? []), ''] }));
@@ -265,6 +381,9 @@ const Homework = () => {
         // 2026-09-28：按页面所在的那一天发布（从公告点进来时 = 那条公告的日期）
         date: dayParam,
       });
+      // 发布成功 → 草稿使命结束，清掉（下次打开看到的就是已发布的内容）
+      localStorage.removeItem(draftKey);
+      setSavedAt(null);
       const replaced = result.replacedSubjects?.join('、') ?? '';
       pushToast(
         `作业已发布：${result.title}（${replaced ? `${replaced} ` : ''}${result.total} 条）`,
@@ -302,6 +421,16 @@ const Homework = () => {
           {notice}
         </MessageBar>
       )}
+
+      {/* 草稿状态（2026-12-02）：自动存在这台设备的浏览器里，发布成功后清掉 */}
+      <Stack horizontal verticalAlign="center" wrap tokens={{ childrenGap: 10 }}>
+        <Text variant="small" styles={{ root: { color: '#605e5c' } }}>
+          {savedAt
+            ? `草稿已自动保存（${savedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}）· 只存在这台设备上`
+            : '写的内容会自动保存草稿，不怕误关页面 · 只存在这台设备上'}
+        </Text>
+        {restoredDraft && <DefaultButton text="丢掉草稿" onClick={discardDraft} styles={{ root: { height: 26 } }} />}
+      </Stack>
 
       {/* 今日作业汇总：各科课代表发的作业都会并到同一条公告里，这里一次看全 */}
       {dayData && (

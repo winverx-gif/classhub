@@ -8,6 +8,7 @@ import { DEFAULT_STUDENT_PASSWORD, TEACHER_SUBJECT_LABEL } from '../utils/consta
 import { kickUserSockets } from '../socket';
 import { avatarUrlOf } from '../utils/avatar';
 import { compareStudentId } from '../utils/ranking';
+import { claimUnarchivedScores } from '../utils/scoreGroup';
 
 /**
  * 改别人账号之前先看两件事：
@@ -319,24 +320,41 @@ export const updateStudent = async (
     }
   }
 
-  const updated = await prisma.user.update({
-    where: { id },
-    data: {
-      ...(input.name ? { name: input.name } : {}),
-      ...(input.nickname !== undefined ? { nickname: input.nickname?.trim() || null } : {}),
-      ...(input.groupId !== undefined ? { groupId: input.groupId } : {}),
-      ...(input.isTeacher !== undefined ? { isTeacher: input.isTeacher } : {}),
-      ...(input.subject !== undefined ? { subject: input.subject } : {}),
-      ...(input.roles !== undefined || input.role !== undefined
-        ? { roles: nextRoles, role: primaryRole(nextRoles) }
-        : {}),
-      ...(input.permissions !== undefined ? { permissions: serializePermissions(input.permissions) } : {}),
-      ...(input.deniedPermissions !== undefined
-        ? { deniedPermissions: serializePermissions(input.deniedPermissions) }
-        : {}),
-    },
-    include: { group: { select: { id: true, name: true } } },
-  });
+  const updatedData = {
+    ...(input.name ? { name: input.name } : {}),
+    ...(input.nickname !== undefined ? { nickname: input.nickname?.trim() || null } : {}),
+    ...(input.groupId !== undefined ? { groupId: input.groupId } : {}),
+    ...(input.isTeacher !== undefined ? { isTeacher: input.isTeacher } : {}),
+    ...(input.subject !== undefined ? { subject: input.subject } : {}),
+    ...(input.roles !== undefined || input.role !== undefined
+      ? { roles: nextRoles, role: primaryRole(nextRoles) }
+      : {}),
+    ...(input.permissions !== undefined ? { permissions: serializePermissions(input.permissions) } : {}),
+    ...(input.deniedPermissions !== undefined
+      ? { deniedPermissions: serializePermissions(input.deniedPermissions) }
+      : {}),
+  };
+
+  // 2026-12-02：改「所属小组」时积分跟着人走（新组加上、旧组减掉）。
+  // 只换到**另一个真实小组**才搬；设成「未分组」（null）时不搬，免得分数凭空消失。
+  const movedToOtherGroup =
+    input.groupId !== undefined && input.groupId !== null && input.groupId !== target.groupId;
+
+  const updated = movedToOtherGroup
+    ? await prisma.$transaction(async (tx) => {
+        const row = await tx.user.update({
+          where: { id },
+          data: updatedData,
+          include: { group: { select: { id: true, name: true } } },
+        });
+        await claimUnarchivedScores(tx, id, input.groupId as number);
+        return row;
+      })
+    : await prisma.user.update({
+        where: { id },
+        data: updatedData,
+        include: { group: { select: { id: true, name: true } } },
+      });
 
   return toAccountRow(updated, null);
 };

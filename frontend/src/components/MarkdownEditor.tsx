@@ -15,7 +15,7 @@ import {
   TextField,
 } from '@fluentui/react';
 import { useRef, useState } from 'react';
-import type { ClipboardEvent as ReactClipboardEvent, ReactNode } from 'react';
+import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import MarkdownContent from './MarkdownContent';
 import { fileToImageDataUrl } from '../utils/avatar';
 import { uploadImage } from '../services/uploadService';
@@ -169,9 +169,49 @@ const MarkdownEditor = ({
     }
   };
 
+  /**
+   * 有序列表回车自动接序号（2026-12-02 站长要求）
+   *
+   * 「1. 抄写课文」行尾按回车 → 下一行自动是「2. 」；3、4、5… 依次接下去。
+   * 两条附带规则：
+   *   · 当前这一行只有序号没有内容（比如「3. 」）时按回车 → 删掉序号，退出列表（和其它编辑器一致）；
+   *   · 缩进会一起带过去，所以「1. / 2.」这种嵌套列表也不会乱。
+   * 中文输入法选字时的回车不拦（`isComposing`），否则选词会把列表打断。
+   */
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.shiftKey) return;
+    if (event.nativeEvent.isComposing) return;
+    const field = fieldRef.current;
+    if (!field) return;
+
+    const start = field.selectionStart ?? 0;
+    const end = field.selectionEnd ?? start;
+    if (start !== end) return; // 有选区就不插手
+
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    const lineEndRaw = value.indexOf('\n', start);
+    const lineEnd = lineEndRaw === -1 ? value.length : lineEndRaw;
+    if (start !== lineEnd) return; // 只在行尾回车时才接序号
+
+    const matched = /^(\s*)(\d{1,4})([.)])(\s+)(.*)$/.exec(value.slice(lineStart, lineEnd));
+    if (!matched) return;
+    const [, indent, digits, separator, space, rest] = matched;
+
+    event.preventDefault();
+    if (!rest.trim()) {
+      // 空条目 → 去掉序号，退出列表
+      onChange(`${value.slice(0, lineStart)}${value.slice(lineEnd)}`);
+      focusAndSelect(lineStart, lineStart);
+      return;
+    }
+
+    const insertText = `\n${indent}${Number(digits) + 1}${separator}${space}`;
+    onChange(`${value.slice(0, start)}${insertText}${value.slice(end)}`);
+    focusAndSelect(start + insertText.length, start + insertText.length);
+  };
+
   /** 直接粘贴截图也能传（2026-09-23 加） */
-  const handlePaste = (event: ReactClipboardEvent<HTMLDivElement>) => {
-    const items = event.clipboardData?.items;
+  const handlePaste = (event: ReactClipboardEvent<HTMLDivElement>) => {    const items = event.clipboardData?.items;
     if (!items) return;
     for (const item of Array.from(items)) {
       if (item.type.startsWith('image/')) {
@@ -295,6 +335,7 @@ const MarkdownEditor = ({
               resizable
               placeholder="在这里写内容，工具栏点一下就能插入格式…"
               onChange={(_event, text) => onChange(text ?? '')}
+              onKeyDown={handleKeyDown}
               styles={{ root: { width: '100%' } }}
             />
           </Stack.Item>
@@ -399,7 +440,7 @@ const HELP_DOC = `
 
 **强调**：\`**加粗**\` → **加粗**；\`*斜体*\` → *斜体*；\`~~删除线~~\` → ~~删除线~~；\`\\\`行内代码\\\`\`
 
-**列表**：\`- 无序\`、\`1. 有序\`、\`- [ ] 待办\`；**缩进两格就是下一层**：
+**列表**：\`- 无序\`、\`1. 有序\`、\`- [ ] 待办\`；**缩进两格就是下一层**；**有序列表在行尾按回车会自动接下一个序号**（空条目再回车就退出列表）：
 
 - 第一层
   - 第二层

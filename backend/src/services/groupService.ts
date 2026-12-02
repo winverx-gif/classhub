@@ -7,6 +7,20 @@ import { avatarUrlOf, groupAvatarUrlOf } from '../utils/avatar';
 import bcrypt from 'bcryptjs';
 import { getGroupLeaderboard } from './scoreService';
 import { sortByStudentId } from '../utils/ranking';
+import { claimUnarchivedScores } from '../utils/scoreGroup';
+
+/**
+ * 把某人放进某个小组，并让他的积分跟着走（2026-12-02）
+ *
+ * 必须放在事务里：改 groupId 和搬积分要么一起成功，要么一起失败，
+ * 否则中途出错会出现「人在新组、分在旧组」的半截状态。
+ */
+const setUserGroupAndScores = (userId: number, groupId: number) =>
+  prisma.$transaction(async (tx) => {
+    const updated = await tx.user.update({ where: { id: userId }, data: { groupId } });
+    await claimUnarchivedScores(tx, userId, groupId);
+    return updated;
+  });
 
 /** 把某个人的身份清单改成 next（同时更新主身份） */
 const setUserRoles = async (userId: number, roles: UserRole[]) => {
@@ -190,14 +204,15 @@ export const addMember = async (groupId: number, input: { userId?: number; name?
   if (!group) throw ApiError.notFound('小组不存在');
 
   if (input.userId) {
-    return prisma.user.update({ where: { id: input.userId }, data: { groupId } });
+    return setUserGroupAndScores(input.userId, groupId);
   }
 
   if (!input.name || !input.studentId) throw ApiError.badRequest('请提供 userId 或 姓名+学号');
 
   const exists = await prisma.user.findUnique({ where: { studentId: input.studentId } });
   if (exists) {
-    return prisma.user.update({ where: { id: exists.id }, data: { groupId } });
+    // 2026-12-02：换小组时积分跟着人走（以前只改 groupId，分留在旧组）
+    return setUserGroupAndScores(exists.id, groupId);
   }
 
   return prisma.user.create({
@@ -464,7 +479,8 @@ export const assignGroupsBatch = async (items: { name: string; groupName: string
       groupCache.set(groupName, groupId);
     }
 
-    await prisma.user.update({ where: { id: user.id }, data: { groupId } });
+    // 2026-12-02：批量分组也走「积分跟着人走」，否则一次批量调整会坑一批人
+    await setUserGroupAndScores(user.id, groupId);
 
     // 2026-11-26：名单里标了「组长」的，顺手把小组组长设成他
     if (item.isLeader) {

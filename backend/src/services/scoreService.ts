@@ -592,10 +592,12 @@ export const getLeaderboard = async (options?: { limit?: number; groupId?: numbe
 /**
  * 小组排行榜
  *
- * 2026-09-23 起的并列规则（用户定的，学生榜一致）：
- *   总分相同时 → 先看这个组本周被扣掉多少分，**扣分少的排在前面**
- *   （没被扣过 = 0，自然排最前）；
- *   如果连扣分都一样 → 才算并列，给同名次（并列不跳号）。
+ * 排序口径全部在 `utils/ranking.ts`（2026-12-02 站长改成 4 级）：
+ *   ① 平均分高（总分 ÷ 人数，精确到 0.01）
+ *   ② 平均分相同 → 总分高
+ *   ③ 再相同 → **扣分少的在前**（没被扣过 = 0，排最前）
+ *   ④ 再相同 → 组名拼音（首字）
+ * 统计范围 = 还没结算（archived=false）的记录，结算一次就清零重算。
  */
 export const getGroupLeaderboard = async (): Promise<GroupLeaderboardRow[]> => {
   const [groups, agg, deductions] = await Promise.all([

@@ -5,10 +5,11 @@
  * 同一个组一边显示「并列第 2」、一边显示「第 4」（站长 2026-10-15 第 2 条）。
  * 现在统一走这里，谁也别再自己写一套。
  *
- * 并列规则（2026-09-23 立，2026-10-15 补学号口径，2026-10-18 改成小组 5 级）：
+ * 并列规则（2026-09-23 立，2026-10-15 补学号口径，2026-10-18 改成小组 5 级，
+ * 2026-12-02 站长重新定成小组 4 级：平均分优先）：
  *   · 学生榜：先比总分 → 同分按**学号升序**（数字按数值比：7 在 17 前面）→ 都一样才并列
- *   · 小组榜（5 级）：① 总分降 ② 同分 → 扣分少的在前 ③ 再同 → 平均分高（1 位小数）的在前
- *     ④ 再同 → 按组名拼音 ⑤ 全一样才并列
+ *   · 小组榜（4 级）：① 平均分高（2 位小数）② 平均分同 → 总分高 ③ 再同 → 扣分少的在前
+ *     ④ 再同 → 按组名拼音（首字）
  *   · 并列名次不跳号（5、5、6）
  */
 
@@ -35,30 +36,30 @@ export interface GroupRankRow {
 }
 
 /**
- * 小组平均分（总分 ÷ 人数），**保留 1 位小数**。
- * 2026-10-18 站长定：这是小组排行第 3 级并列规则（分数、扣分都一样时才看它）。
+ * 小组平均分（总分 ÷ 人数），**保留 2 位小数**（精确到 0.01）。
+ * 2026-12-02 站长改：平均分从「第 3 级并列规则」升成**第 1 排序键**。
  */
 export const groupAverage = (r: GroupRankRow): number => {
   const count = r.memberCount ?? 0;
   if (count <= 0) return 0;
-  return Math.round((r.score / count) * 10) / 10;
+  return Math.round((r.score / count) * 100) / 100;
 };
 
 /**
- * 小组排行（2026-10-18 站长定，共 5 级）：
- *   ① 总分降
- *   ② 总分相同 → 扣分少的在前
- *   ③ 再相同 → 平均分高（保留 1 位小数）的在前
- *   ④ 再相同 → 按小组名（拼音）排
- *   ⑤ 以上全一样（含组名）→ 并列同名次
+ * 小组排行（2026-12-02 站长重新定的规则，共 4 级）：
+ *   ① 平均分高（总分 ÷ 人数，精确到 0.01）
+ *   ② 平均分相同 → 总分高
+ *   ③ 再相同 → **扣分少**的在前
+ *      （deductionTotal 存的是负数，越接近 0 扣得越少 → 按它降序就是「扣分少的在前」）
+ *   ④ 再相同 → 按小组名（首字拼音）排
  * 学生排行不走这里，学生只按分数排。
  */
 export const sortGroups = <T extends GroupRankRow>(rows: T[]): T[] =>
   [...rows].sort(
     (a, b) =>
+      groupAverage(b) - groupAverage(a) ||
       b.score - a.score ||
       b.deductionTotal - a.deductionTotal ||
-      groupAverage(b) - groupAverage(a) ||
       a.groupName.localeCompare(b.groupName, 'zh-Hans-CN'),
   );
 
@@ -83,6 +84,6 @@ export const applyRanks = <T>(
   });
 };
 
-/** 并列判定：总分 + 扣分 + 平均分(1 位) + 组名 全一样才算并列（第 5 级） */
+/** 并列判定：总分 + 扣分 + 平均分(2 位) + 组名 全一样才算并列 */
 export const groupRankKey = (r: GroupRankRow) =>
-  `${r.score}|${r.deductionTotal}|${groupAverage(r).toFixed(1)}|${r.groupName}`;
+  `${r.score}|${r.deductionTotal}|${groupAverage(r).toFixed(2)}|${r.groupName}`;

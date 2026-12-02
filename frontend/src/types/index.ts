@@ -244,7 +244,7 @@ export interface LeaderboardRow {
   groupId: number | null;
   groupName: string | null;
   score: number;
-  /** 本周被扣掉的总分（负数，没扣过就是 0）——同分时扣分少的排前面 */
+  /** 还没结算的扣分总和（负数，没扣过就是 0）——平均分、总分都一样时扣分少的排前面 */
   deductionTotal: number;
   /** 本周有没有扣分记录 */
   hasDeduction: boolean;

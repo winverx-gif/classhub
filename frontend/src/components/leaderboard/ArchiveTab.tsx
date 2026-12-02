@@ -166,9 +166,9 @@ const ArchiveTab = ({
    *
    * 2026-10-18 修（站长报「历史排行榜并列有问题」）：以前直接 rank = index + 1，
    * 而快照只按 total 降序、并列时顺序取决于组的 id —— 于是同分的两组被硬编号成第 5、第 6。
-   * 现在：① 扣分（负数之和）快照里没存，但每个成员的 score 都在 → 现场算；
-   *       ② 排序 = 总分降 → 扣分少在前 → 组名（和现役排行榜同一口径）；
-   *       ③ 名次 = 并列同名次（总分和扣分都一样就算并列，**并列不跳号**：5、5、6，与现役榜、学生榜一致）。
+   * 2026-12-02 站长又改了规则：平均分升成第 1 级，改成「平均分(0.01) → 总分 → 扣分 → 组名」，
+   * 和现役排行榜（后端 utils/ranking.ts）保持同一口径。
+   * 扣分快照里没存，但每个成员的 score 都在 → 现场算。
    */
   const archiveGroupRows = useMemo(() => {
     const rows = (archiveDetail?.snapshot?.groups ?? []).map((g) => {
@@ -178,22 +178,22 @@ const ArchiveTab = ({
       return {
         ...g,
         memberCount: members.length,
-        // 平均分 = 总分 ÷ 人数，保留 1 位小数（2026-10-18 站长定：小组榜第 3 级并列规则）
-        average: members.length > 0 ? Math.round((total / members.length) * 10) / 10 : 0,
+        // 平均分 = 总分 ÷ 人数，保留 2 位小数（精确到 0.01）
+        average: members.length > 0 ? Math.round((total / members.length) * 100) / 100 : 0,
         deductionTotal: members.reduce((sum, m) => sum + (m.score < 0 ? m.score : 0), 0),
       };
     });
     rows.sort(
       (a, b) =>
+        b.average - a.average ||
         b.total - a.total ||
         b.deductionTotal - a.deductionTotal ||
-        b.average - a.average ||
         String(a.name).localeCompare(String(b.name), 'zh-Hans-CN'),
     );
     let prevKey: string | null = null;
     let rank = 0;
     return rows.map((g) => {
-      const key = `${g.total}|${g.deductionTotal}|${g.average.toFixed(1)}|${g.name}`;
+      const key = `${g.average.toFixed(2)}|${g.total}|${g.deductionTotal}|${g.name}`;
       if (key !== prevKey) {
         rank += 1;
         prevKey = key;
@@ -239,13 +239,13 @@ const ArchiveTab = ({
         onRender: (item: { total: number }) => <ScoreBadge value={item.total} />,
       },
       {
-        // 2026-10-18（站长定）：历史小组榜也加一列「平均分」= 总分 ÷ 人数，保留 1 位小数
+        // 2026-12-02：平均分显示 2 位小数，和现役榜、排序口径一致
         key: 'average',
         name: '平均分',
         minWidth: 86,
         maxWidth: 110,
         onRender: (item: { total: number; members: { score: number }[] }) =>
-          item.members.length > 0 ? (item.total / item.members.length).toFixed(1) : '—',
+          item.members.length > 0 ? (item.total / item.members.length).toFixed(2) : '—',
       },
       {
         key: 'members',

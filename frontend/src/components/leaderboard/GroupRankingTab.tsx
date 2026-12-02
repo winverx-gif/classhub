@@ -106,14 +106,14 @@ const GroupRankingTab = ({
         onRender: (item: GroupLeaderboardRow) => <ScoreBadge value={item.score} size="large" />,
       },
       {
-        // 2026-10-18（站长定）：小组榜加一列「平均分」= 总分 ÷ 人数，保留 1 位小数
+        // 2026-12-02（站长改规则）：平均分升成第 1 排序键，显示 2 位小数（精确到 0.01）
         key: 'average',
         name: '平均分',
         minWidth: 86,
         maxWidth: 110,
         onRender: (item: GroupLeaderboardRow) => (
           <Text styles={{ root: { fontWeight: 600, color: '#605e5c' } }}>
-            {item.memberCount > 0 ? (item.score / item.memberCount).toFixed(1) : '—'}
+            {item.memberCount > 0 ? (item.score / item.memberCount).toFixed(2) : '—'}
           </Text>
         ),
       },
@@ -146,11 +146,11 @@ const GroupRankingTab = ({
     <Stack tokens={{ childrenGap: 8, padding: '12px 0' }}>
       <Text variant="small" styles={{ root: { color: '#605e5c' } }}>
         蓝色底纹、带「我的组」标记的就是你所在的小组。<br />
-        <strong>小组排行规则</strong>（依次比较，共 5 级）：
-        ① <strong>总分</strong>高的在前；② 总分相同 → <strong>本周扣分少</strong>的在前；
-        ③ 再相同 → <strong>平均分高</strong>的在前（总分÷人数，保留 1 位小数）；
-        ④ 再相同 → 按<strong>组名</strong>排；⑤ 以上全一样才<strong>并列</strong>（并列给同名次，<strong>不跳号</strong>：5、5、6）。
-        点「本周扣分」那一列能看到各组扣了多少。<br />
+        <strong>小组排行规则</strong>（2026-12-02 更新，依次比较，共 4 级）：
+        ① <strong>平均分高</strong>的在前（总分÷人数，精确到 0.01）；
+        ② 平均分相同 → <strong>总分高</strong>的在前；
+        ③ 再相同 → <strong>扣分少</strong>的在前；
+        ④ 再相同 → 按<strong>组名首字</strong>排。四条都一样才并列（同名次、不跳号：5、5、6）。<br />
         <strong>加减分明细</strong>只有<strong>本人、本组同学、小组长、积分员和班主任</strong>能看，
         别组的「看明细」那一列会显示灰色「不可见」（后端也会再拦一次）。
       </Text>
