@@ -25,7 +25,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import ScoreBadge from '../components/ScoreBadge';
 import Avatar from '../components/Avatar';
 import { ANNOUNCEMENT_TYPE_LABEL } from '../utils/constants';
-import { formatDateTime } from '../utils/format';
+import { formatDateTime, scoreColor } from '../utils/format';
 import type { Announcement, DutyRecord } from '../types';
 
 /** 首页「最近积分变动」的统一展示行（老师看全班 / 学生看本组） */
@@ -90,7 +90,16 @@ const Dashboard = () => {
   const [duties, setDuties] = useState<DutyRecord[]>([]);
   const [groupCount, setGroupCount] = useState(0);
   const [myScore, setMyScore] = useState<number | null>(null);
-  const [topGroups, setTopGroups] = useState<{ name: string; totalScore: number }[]>([]);
+  /**
+   * 2026-12-04（站长）：卡片标题从「小组积分前三」改成「小组平均分前三」，
+   * 数值也从总分换成平均分。原因：排行榜页 2026-12-02 已经把**平均分**定成小组的主指标
+   * （平均分 → 总分 → 扣分少 → 组名），但这张首页卡片还在显示总分，
+   * 于是出现了「第 2 名 70 分排在 77 分前面」的怪事——排序对，显示错。
+   * 平均分算法和 `utils/ranking.ts` 的 groupAverage 保持一致（保留 2 位小数）。
+   */
+  const [topGroups, setTopGroups] = useState<
+    { name: string; average: number; totalScore: number; memberCount: number }[]
+  >([]);
 
   const load = useCallback(async () => {
     try {
@@ -135,7 +144,15 @@ const Dashboard = () => {
       setAnnouncements(announcementList);
       setDuties(dutyOverview?.duties ?? []);
       setGroupCount(groups.length);
-      setTopGroups(leaderboard.slice(0, 3).map((g) => ({ name: g.groupName, totalScore: g.score })));
+      setTopGroups(
+        leaderboard.slice(0, 3).map((g) => ({
+          name: g.groupName,
+          // 组里没人就除以 0 → NaN，这里直接给 0，显示时再换成「—」
+          average: g.memberCount > 0 ? Math.round((g.score / g.memberCount) * 100) / 100 : 0,
+          totalScore: g.score,
+          memberCount: g.memberCount,
+        })),
+      );
 
       if (user) {
         const detail = await scoreService.fetchUserScores(user.id).catch(() => null);
@@ -287,15 +304,27 @@ const Dashboard = () => {
 
           <Separator />
           <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
-            小组积分前三
+            小组平均分前三
           </Text>
           {topGroups.length === 0 && <Text styles={{ root: { color: '#605e5c' } }}>暂无数据</Text>}
           {topGroups.map((group, index) => (
-            <Stack key={group.name} horizontal horizontalAlign="space-between">
+            <Stack key={group.name} horizontal horizontalAlign="space-between" verticalAlign="center">
               <Text>
                 {index + 1}. {group.name}
               </Text>
-              <ScoreBadge value={group.totalScore} />
+              {/* 悬停能看到「总分 / 人数」——首页位置紧，信息塞进 title 里 */}
+              <Text
+                title={`总分 ${group.totalScore} · ${group.memberCount} 人`}
+                styles={{
+                  root: {
+                    color: group.memberCount > 0 ? scoreColor(group.average) : '#a19f9d',
+                    fontWeight: 600,
+                    fontVariantNumeric: 'tabular-nums',
+                  },
+                }}
+              >
+                {group.memberCount > 0 ? group.average.toFixed(2) : '—'}
+              </Text>
             </Stack>
           ))}
         </Stack>

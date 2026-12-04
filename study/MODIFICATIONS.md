@@ -73,7 +73,18 @@
 | WebSocket `/study/ws` | 聊天（协议与上游兼容，新增 `chat_recalled` / `banned` / `unbanned`） |
 | 表 `chat_messages` / `chat_bans` / `study_data` / `study_calendars` / `study_profiles` | 对应存储 |
 
-## 四、素材与许可证
+## 四、上游同步记录
+
+| 日期 | 上游提交 | 同步内容 | 冲突处理 |
+|---|---|---|---|
+| 2026-12-04 | `0329c66`（2026-12-03） | 取上游 `StudyCalendar.vue` / `Updates.vue` / `songNameMap.js` / `updates.js` / `PomodoroTimer.vue` / `package.json`，新增 `services/reportImage.js`、`services/reportImage.test.js`、`data/siteSnapshot.js`、`workers/online-counter.js`、`workers/online-counter.test.js` | 三方合并（我们的 `study/` ／ 上游旧版 `5969daa` ／ 上游新版），共 2 处冲突：`PomodoroTimer.vue` 取本地（提示文案空格差异）、`package.json` 保留本地精简脚本并补 `preview`/`test` |
+
+- 验证：`study` 构建通过（1775 modules）、`reportImage` 测试 11/11。
+- `workers/*` 是上游的 Cloudflare Worker + D1 版本，**本项目不用**（我们的在线人数在
+  `backend/src/socket/index.ts`），保留仅为跟上上游。
+- `public/update/` 下 3 张新背景图未取（网络原因），海报会回退纯色背景。
+
+## 五、素材与许可证
 
 - **素材（表情包 / 背景视频 / 音乐 / 更新图）不在本仓库**，也不在 GPL-3.0 授权范围内。
   它们的版权不在上游作者手里，我们只在自己的部署里使用，不构成再许可。

@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test src/services/reportImage.test.js"
   },
   "dependencies": {
     "@vueuse/core": "^10.1.2",

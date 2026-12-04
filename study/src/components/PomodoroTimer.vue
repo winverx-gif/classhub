@@ -11,7 +11,7 @@
         @touchstart="onUITouchStart"
         @touchend="onUITouchEnd"
       >
-        <span v-if="hasNewUpdate || hasNewPlaylist" class="clock-update-dot"></span>
+        <span v-if="hasNewUpdate || hasNewPlaylist || hasNewCalendar" class="clock-update-dot"></span>
         <div class="clock-row">
           <div class="online-indicator">
             <span class="online-dot" :class="{ connected: isConnected }"></span>
@@ -61,8 +61,8 @@
               <button class="nav-item" :class="{ active: currentTab === 'chat' }" @click="currentTab = 'chat'">
                 <MessageSquare :size="16" class="nav-icon" />聊天室
               </button>
-              <button class="nav-item" :class="{ active: currentTab === 'calendar' }" @click="currentTab = 'calendar'">
-                <Calendar :size="16" class="nav-icon" />学习日历
+              <button class="nav-item" :class="{ active: currentTab === 'calendar' }" @click="openCalendarTab">
+                <Calendar :size="16" class="nav-icon" />学习日历<span v-if="hasNewCalendar" class="update-dot"></span>
               </button>
               <button class="nav-item" :class="{ active: currentTab === 'sync' }" @click="currentTab = 'sync'">
                 <CloudUpload :size="16" class="nav-icon" />云同步
@@ -225,7 +225,7 @@
                 </div>
                 <div class="setting-group setting-group-row">
                   <label>歌单ID</label>
-                  <input type="text" v-model="inputPlaylistId" placeholder="歌单ID" class="playlist-id-input" @keyup.enter="applyPlaylist"/>
+                  <input type="text" v-model="inputPlaylistId" placeholder="歌单ID 或分享链接" class="playlist-id-input" @keyup.enter="applyPlaylist"/>
                   <button class="action-btn apply-btn" @click="applyPlaylist">获取</button>
                 </div>
                 <div class="playlist-actions">
@@ -383,9 +383,8 @@
               </div>
 
               <div v-else-if="currentTab === 'calendar'" key="calendar" class="calendar-data-container">
-                <StudyCalendar @share-countdown="shareCountdownToChat" />
+                <StudyCalendar @share-countdown="shareCountdownToChat" :stats="studyStats" :todos="todos" :site-days="runtimeDays" />
               </div>
-
 
               <div v-else-if="currentTab === 'about'" class="about-container">
                 <div class="about-content">
@@ -580,12 +579,20 @@ import { extractPlaylistId } from '../utils/playlistId.js'
 
 const UPDATE_READ_KEY = 'last_read_update'
 const PLAYLIST_READ_KEY = 'last_read_playlist'
+const CALENDAR_READ_KEY = 'last_read_calendar'
+const LATEST_CALENDAR_VERSION = '2026-12-2'
 const hasNewUpdate = ref(localStorage.getItem(UPDATE_READ_KEY) !== LATEST_UPDATE_VERSION)
 const hasNewPlaylist = ref(localStorage.getItem(PLAYLIST_READ_KEY) !== LATEST_PLAYLIST_VERSION)
+const hasNewCalendar = ref(localStorage.getItem(CALENDAR_READ_KEY) !== LATEST_CALENDAR_VERSION)
 const openUpdatesTab = () => {
   currentTab.value = 'updates'
   hasNewUpdate.value = false
   localStorage.setItem(UPDATE_READ_KEY, LATEST_UPDATE_VERSION)
+}
+const openCalendarTab = () => {
+  currentTab.value = 'calendar'
+  hasNewCalendar.value = false
+  localStorage.setItem(CALENDAR_READ_KEY, LATEST_CALENDAR_VERSION)
 }
 const openPlaylistTab = () => {
   currentTab.value = 'playlist'
