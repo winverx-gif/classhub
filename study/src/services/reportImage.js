@@ -431,7 +431,10 @@ const drawReport = (ctx, report, sticker) => {
   )
   y += 50
 
-  drawText(ctx, `study.mikumod.com　第 ${report.siteDays} 天`, PADDING, y, { size: 23, color: FAINT })
+  // 2026-12-04（站长）：页脚本来是上游域名 study.mikumod.com —— 海报是我们生成的，
+  // 印别人域名会让同学以为图来自那个站。改成「标注来源」而不是「替换」：
+  // 自己的域名 + 上游项目名，两边都不占对方的位置。
+  drawText(ctx, `classhub.example.com　基于 StudyWithMiku　第 ${report.siteDays} 天`, PADDING, y, { size: 23, color: FAINT })
 
   return y + PADDING
 }

@@ -1,3 +1,7 @@
+> **本目录是 ClassHub 班级网站的自习室**（部署在 `/study/`），基于上游 **Study With Miku** 修改，
+> 遵循 GPL-3.0。**改了哪些文件、为什么改，见 [`MODIFICATIONS.md`](./MODIFICATIONS.md)**。
+> 以下是上游 README 原文，保留未删——原作者的内容不代改。
+
 # Study With Miku
 
 ## 让Miku陪你一起学习！在悠闲中好好学习吧~
