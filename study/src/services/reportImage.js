@@ -190,9 +190,10 @@ export const buildYearlyReport = ({
       hoursPercentile: findPercentile(totalHours, snapshot?.hoursPercentile),
     },
     /**
-     * 2026-12-05：班级百分位（来自 /api/study/report/rank）。
-     * 上游那张「全站 1940 位用户」是别人站的数据，本站改用班里的真实统计；
-     * 拿不到就退回上游口径（离线 / 接口失败时海报不会空一块）。
+     * 2026-12-05：班级统计（来自 /api/study/report/rank）。
+     * 上游海报里的「全站 1940 位用户」「73,176 小时」都是**别人站**的数据（写死在 siteSnapshot.js），
+     * 本站一律换成班里的真实统计；拿不到班级数据就只显示自己的数字，不拿上游数据充数。
+     * `site` 字段保留只为兼容上游的测试与文件（不再出现在海报上）。
      */
     classRank:
       classRank && Number(classRank.members) > 0
@@ -200,6 +201,7 @@ export const buildYearlyReport = ({
             members: Number(classRank.members) || 0,
             rank: Number(classRank.rank) || null,
             percentile: Number.isFinite(classRank.percentile) ? classRank.percentile : null,
+            classSeconds: Number(classRank.classSeconds) || 0,
           }
         : null,
   }
@@ -422,7 +424,7 @@ const drawReport = (ctx, report, sticker) => {
   ctx.stroke()
   y += 58
 
-  // 2026-12-05：优先用**班里**的统计；没有班级数据时才退回上游的「全站」口径
+  // 2026-12-05：只用**班里**的统计；没有班级数据时整句不出现（不拿上游数据充数）
   const classLine =
     report.classRank && report.classRank.percentile !== null
       ? `班里 ${formatNumber(report.classRank.members)} 位用过自习室的同学里，你的学习时长${
@@ -430,23 +432,22 @@ const drawReport = (ctx, report, sticker) => {
         }`
       : null
 
-  if (classLine || report.site.hoursPercentile !== null) {
-    const lines = wrapText(
-      ctx,
-      classLine ?? `全站 ${formatNumber(report.site.learners)} 位用户里，你的学习时长超过了其中 ${report.site.hoursPercentile}%`,
-      contentWidth,
-      32,
-      600
-    )
+  if (classLine) {
+    const lines = wrapText(ctx, classLine, contentWidth, 32, 600)
     lines.forEach((line, index) => {
       drawText(ctx, line, PADDING, y + index * 48, { weight: 600, size: 32 })
     })
     y += lines.length * 48 + 14
   }
 
+  // 2026-12-05：这里的「73,176 小时」原来也是上游站的数据（写死在 siteSnapshot.js），
+  // 不是我们班的。改成班里真实总和；拿不到班级数据就只说自己的时长，不编一个数出来。
+  const classHours = report.classRank ? Math.round(report.classRank.classSeconds / 3600) : null
   drawText(
     ctx,
-    `这一年，大家一共在这里学习了 ${formatNumber(report.site.totalHours)} 小时`,
+    classHours !== null
+      ? `这一年，班里 ${formatNumber(report.classRank.members)} 位同学一共在这里学习了 ${formatNumber(classHours)} 小时`
+      : `这一年，你在这里学习了 ${formatNumber(report.totalHours)} 小时`,
     PADDING,
     y,
     { size: 27, color: MUTED }

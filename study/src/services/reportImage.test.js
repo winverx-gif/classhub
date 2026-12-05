@@ -161,9 +161,14 @@ test('默认窗口是截至今天的 365 天', () => {
 })
 test('班级百分位：有成员时原样带出，没有成员则为 null', () => {
   const withClass = buildYearlyReport(
-    baseInput({ classRank: { members: 12, rank: 3, percentile: 83 } }),
+    baseInput({ classRank: { members: 12, rank: 3, percentile: 83, classSeconds: 36000 } }),
   )
-  assert.deepEqual(withClass.classRank, { members: 12, rank: 3, percentile: 83 })
+  assert.deepEqual(withClass.classRank, {
+    members: 12,
+    rank: 3,
+    percentile: 83,
+    classSeconds: 36000,
+  })
 
   assert.equal(buildYearlyReport(baseInput({ classRank: null })).classRank, null)
   assert.equal(
