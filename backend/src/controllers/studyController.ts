@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { z } from 'zod';
 import * as studyService from '../services/studyService';
 import * as chatService from '../services/chatService';
 import * as metingService from '../services/metingService';
@@ -64,6 +65,25 @@ export const putCalendar = asyncHandler(async (req: Request, res: Response) => {
     await studyService.saveStudyCalendar(userIdOf(req), { dailyLog, plans }),
     '已保存',
   );
+});
+
+/**
+ * 年度总结海报的班级百分位（2026-12-05）
+ * GET /api/study/report/rank?from=YYYY-MM-DD&to=YYYY-MM-DD
+ * 只返回汇总（人数 / 名次 / 百分位），不返回别人的明细。
+ */
+const rankQuerySchema = z.object({
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '开始日期格式应为 YYYY-MM-DD'),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '结束日期格式应为 YYYY-MM-DD'),
+});
+
+export const getClassRank = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = rankQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    throw ApiError.badRequest(parsed.error.issues[0]?.message ?? '日期参数不对');
+  }
+  if (parsed.data.from > parsed.data.to) throw ApiError.badRequest('开始日期不能晚于结束日期');
+  return ok(res, await studyService.getClassRank(userIdOf(req), parsed.data));
 });
 
 /** 聊天头像：?ids=1,2,3（最多 50 个） */

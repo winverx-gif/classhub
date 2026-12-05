@@ -126,6 +126,7 @@ export const buildYearlyReport = ({
   stats,
   chat,
   snapshot,
+  classRank,
   siteInfo,
   nickname,
   start,
@@ -188,6 +189,19 @@ export const buildYearlyReport = ({
       totalHours: Number(snapshot?.totalHours) || 0,
       hoursPercentile: findPercentile(totalHours, snapshot?.hoursPercentile),
     },
+    /**
+     * 2026-12-05：班级百分位（来自 /api/study/report/rank）。
+     * 上游那张「全站 1940 位用户」是别人站的数据，本站改用班里的真实统计；
+     * 拿不到就退回上游口径（离线 / 接口失败时海报不会空一块）。
+     */
+    classRank:
+      classRank && Number(classRank.members) > 0
+        ? {
+            members: Number(classRank.members) || 0,
+            rank: Number(classRank.rank) || null,
+            percentile: Number.isFinite(classRank.percentile) ? classRank.percentile : null,
+          }
+        : null,
   }
 }
 
@@ -408,10 +422,18 @@ const drawReport = (ctx, report, sticker) => {
   ctx.stroke()
   y += 58
 
-  if (report.site.hoursPercentile !== null) {
+  // 2026-12-05：优先用**班里**的统计；没有班级数据时才退回上游的「全站」口径
+  const classLine =
+    report.classRank && report.classRank.percentile !== null
+      ? `班里 ${formatNumber(report.classRank.members)} 位用过自习室的同学里，你的学习时长${
+          report.classRank.rank ? `排第 ${report.classRank.rank}，超过 ${report.classRank.percentile}%` : ''
+        }`
+      : null
+
+  if (classLine || report.site.hoursPercentile !== null) {
     const lines = wrapText(
       ctx,
-      `全站 ${formatNumber(report.site.learners)} 位用户里，你的学习时长超过了其中 ${report.site.hoursPercentile}%`,
+      classLine ?? `全站 ${formatNumber(report.site.learners)} 位用户里，你的学习时长超过了其中 ${report.site.hoursPercentile}%`,
       contentWidth,
       32,
       600

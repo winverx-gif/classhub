@@ -106,7 +106,7 @@
 <tr><td><code>ScoreRecord</code></td><td><strong>每一行加减分</strong>（核心表）</td><td><code>userId</code> / <code>groupId</code> / <code>value</code> / <code>subject</code> / <code>reason</code> / <code>operatorId</code> / <code>archived</code> / <code>weekStart</code></td></tr>
 <tr><td><code>WeeklyArchive</code></td><td>每周结算快照</td><td><code>weekStart</code> + <code>snapshot(Json)</code>：各组总分与每个组员的分数</td></tr>
 <tr><td><code>ScoreReason</code></td><td>常用事由</td><td><code>text</code> + <code>sortOrder</code></td></tr>
-<tr><td><code>Announcement</code></td><td>公告</td><td><code>type</code>：<code>normal</code> / <code>important</code> / <code>duty</code> / <code>homework</code>；<code>authorId</code></td></tr>
+<tr><td><code>Announcement</code></td><td>公告</td><td><code>type</code>：<code>normal</code> / <code>important</code> / <code>duty</code> / <code>homework</code>；<code>authorId</code> <strong>可空</strong>（null = 系统自动发布，如每周结算，界面显示「系统」，2026-12-05 起）</td></tr>
 <tr><td><code>Notification</code></td><td>通知（铃铛）</td><td><code>userId</code>、<code>type</code>（<code>normal</code> / <code>important</code> / <code>duty</code> / <code>homework</code> / <code>score</code> / <strong><code>security</code> = 账号登录提醒</strong>）、<code>announcementId</code>、<code>read</code></td></tr>
 <tr><td><code>Homework</code></td><td>作业</td><td><code>date</code> + <code>subject</code> + <code>content</code> + <code>sortOrder</code>（<strong>当天同科目覆盖式更新</strong>）；<code>authorId</code> = 这一科<strong>最初</strong>发布的人、<code>updatedById</code> = 最后改动的人（2026-09-30 新增）</td></tr>
 <tr><td><code>DutyRecord</code></td><td>本周值日小组</td><td><code>startDate</code>（= 那一周的周一）、<code>weekNumber</code>（<strong>库里存的是日历周次</strong>，对外一律用 <code>getSemesterWeekNumber()</code> 重算成"开学第几周"）</td></tr>
@@ -163,13 +163,13 @@
 <li><strong>教师管理不是能力码</strong>，按 <code>SUPER_ADMIN</code> 身份判断。</li>
 </ul>
 <hr />
-<h2>5. 接口分组（<strong>完整清单：104 条</strong>，源码为准 <code>backend/src/routes/</code>）</h2>
+<h2>5. 接口分组（<strong>完整清单：105 条</strong>，源码为准 <code>backend/src/routes/</code>）</h2>
 <blockquote>
 <p>全部带前缀 <code>/api</code>。「权限」列是<strong>路由层</strong> <code>roleGuard</code> 卡的中间件；写「登录」＝登录即可。</p>
 <p>⚠️ <strong>路由层没卡 ≠ 谁都能用</strong>：对象级判断常落在 service（如 <code>/scores/user/:id</code>、<code>/users</code> 的增删改）。</p>
 <p></p>
 <p><strong>5.0 这个数怎么数的（2026-12-02 重数）</strong>：数的是「路由处理器」，即 <code>router.get/post/put/delete</code></p>
-<p>的实际条数。按方法交叉验算：<strong>GET 41 / POST 35 / PUT 17 / DELETE 11 = 104</strong>。</p>
+<p>的实际条数。按方法交叉验算：<strong>GET 42 / POST 35 / PUT 17 / DELETE 11 = 105</strong>（12-05 加了 <code>/study/report/rank</code>）。</p>
 <p><code>GET /api/uploads/...</code> 是 <code>app.ts</code> 里的 <code>express.static</code>（不是路由），所以下表「上传 / 静态 / 探活」</p>
 <p>只算 4 条。</p>
 <p>历史：10-02 = 85 → 10-16 = 83 → 11-27 自习室上线 = <strong>103</strong> → 11-28 加 <code>/study/meting</code> = <strong>104</strong>。</p>
@@ -215,9 +215,9 @@
 <tr><td></td><td><code>POST /homework/publish</code></td><td>路由层不卡；service 按科目逐条校验（<code>homework:manage</code> 或某一科，发错科 403）</td></tr>
 <tr><td>反馈 <code>/feedback</code>（5）</td><td><code>POST /feedback</code>、<code>GET /feedback/mine</code></td><td>登录（提交 / 看自己提交的；<strong>积分申诉强制实名</strong>）</td></tr>
 <tr><td></td><td><code>GET /feedback</code>、<code>PUT /feedback/:id/handle</code>、<code>DELETE /feedback/:id</code></td><td><code>feedback:manage</code> 或 <code>score:manage</code>（只有 <code>score:manage</code> 的人只看得到「申诉」）</td></tr>
-<tr><td>自习室 <code>/study</code>（12）</td><td><code>GET /study/playlist-name</code></td><td>公开（歌单标题；上游本来就允许匿名查，保持同行为）</td></tr>
+<tr><td>自习室 <code>/study</code>（13）</td><td><code>GET /study/playlist-name</code></td><td>公开（歌单标题；上游本来就允许匿名查，保持同行为）</td></tr>
 <tr><td></td><td><code>GET /study/profiles</code>、<code>GET /study/meting</code></td><td>公开（聊天用的昵称 / 头像批量取；<code>meting</code> 是自建 meting 代理：歌单解析、音频 302、歌词、封面）</td></tr>
-<tr><td></td><td><code>GET /study/data</code>、<code>PUT /study/data</code>、<code>GET /study/calendar</code>、<code>PUT /study/calendar</code></td><td>登录（自习室自己的番茄钟 / 待办 / 日历；<code>PUT data</code> 带 <code>expectedRevision</code>，冲突回 409 + 远端数据）</td></tr>
+<tr><td></td><td><code>GET /study/data</code>、<code>PUT /study/data</code>、<code>GET /study/calendar</code>、<code>PUT /study/calendar</code></td><td>登录（自习室自己的番茄钟 / 待办 / 日历；<code>PUT data</code> 带 <code>expectedRevision</code>，冲突回 409 + 远端数据）</td><td>\n</td><td></td><td><code>GET /study/report/rank?from=&amp;to=</code></td><td>登录（年度总结海报的<strong>班级</strong>百分位：班里用过自习室的人里排第几 / 超过多少；只返回汇总，2026-12-05 新增）</td></tr>
 <tr><td></td><td><code>POST /study/messages/:id/recall</code>、<code>GET /study/me</code></td><td>登录（撤回自己 2 分钟内的消息，<code>study:moderate</code> 随时删；<code>me</code> 返回能不能管 / 有没有被封）</td></tr>
 <tr><td></td><td><code>GET /study/bans</code>、<code>POST /study/bans</code>、<code>DELETE /study/bans/:id</code></td><td><code>study:moderate</code>（封禁名单 / 封号 / 解封）</td></tr>
 <tr><td>上传 / 静态 / 探活（4）</td><td><code>POST /uploads/image</code></td><td>公告三项 + <code>homework:manage</code> + 9 个单科 任一</td></tr>

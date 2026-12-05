@@ -66,6 +66,9 @@ router.post('/messages/:id/recall', attachCapabilities, studyController.recallMe
 
 router.get('/me', attachCapabilities, studyController.getMyState);
 
+// 年度总结海报：班里「用过自习室的同学」中我的学习时长名次 / 百分位（2026-12-05）
+router.get('/report/rank', studyController.getClassRank);
+
 // —— 管理（封号 / 解封 / 看名单）：需要「自习室管理」权限，默认只有超管 ——
 const MODERATE_CAP = requireCapability('study:moderate');
 router.get('/bans', MODERATE_CAP, studyController.listBans);

@@ -159,3 +159,15 @@ test('默认窗口是截至今天的 365 天', () => {
   assert.deepEqual(defaultRange(new Date(2026, 11, 1)), { start: '2025-12-02', end: '2026-12-01' })
   assert.deepEqual(defaultRange(new Date(2026, 2, 1)), { start: '2025-03-02', end: '2026-03-01' })
 })
+test('班级百分位：有成员时原样带出，没有成员则为 null', () => {
+  const withClass = buildYearlyReport(
+    baseInput({ classRank: { members: 12, rank: 3, percentile: 83 } }),
+  )
+  assert.deepEqual(withClass.classRank, { members: 12, rank: 3, percentile: 83 })
+
+  assert.equal(buildYearlyReport(baseInput({ classRank: null })).classRank, null)
+  assert.equal(
+    buildYearlyReport(baseInput({ classRank: { members: 0, rank: null, percentile: null } })).classRank,
+    null,
+  )
+})

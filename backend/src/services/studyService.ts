@@ -132,8 +132,7 @@ export const getStudyCalendar = async (userId: number) => {
 export const saveStudyCalendar = async (
   userId: number,
   input: { dailyLog?: unknown; plans?: unknown },
-) => {
-  const dailyLog = (input.dailyLog ?? {}) as Record<string, unknown>;
+) => {  const dailyLog = (input.dailyLog ?? {}) as Record<string, unknown>;
   const plans = (input.plans ?? {}) as Record<string, unknown>;
   assertJsonSize(dailyLog, '日历记录');
   assertJsonSize(plans, '学习计划');
@@ -147,6 +146,45 @@ export const saveStudyCalendar = async (
   return {
     dailyLog: (saved.dailyLog as Record<string, unknown>) ?? {},
     plans: (saved.plans as Record<string, unknown>) ?? {},
+  };
+};
+
+/**
+ * 年度总结海报的「班级百分位」—— 2026-12-05 新增
+ *
+ * 上游海报比的是**他们全站 1940 个用户**（数据写死在 `study/src/data/siteSnapshot.js`），
+ * 我们照搬就变成「全站 1940 位用户里你超过了 X%」——那是别人的站，跟班里没关系。
+ * 这里用班里真实的 `study_calendars` 算：区间内每个人的学习秒数 → 我的名次 / 百分位。
+ *
+ * 口径和前端 `buildYearlyReport` 一致：按日期键过滤 [from, to]，单日最多算 86400 秒
+ * （多端同时计时会把一天记成几十小时，不截断就失真）。
+ */
+export const getClassRank = async (userId: number, range: { from: string; to: string }) => {
+  const CAP_SECONDS = 86400;
+  const rows = await prisma.studyCalendar.findMany({ select: { userId: true, dailyLog: true } });
+
+  const totals = rows.map((row) => {
+    const dailyLog = (row.dailyLog ?? {}) as Record<string, { studyTime?: unknown }>;
+    let seconds = 0;
+    for (const [date, entry] of Object.entries(dailyLog)) {
+      if (date < range.from || date > range.to) continue;
+      const value = Number(entry?.studyTime) || 0;
+      seconds += Math.min(Math.max(0, value), CAP_SECONDS);
+    }
+    return { userId: row.userId, seconds };
+  });
+
+  const mine = totals.find((item) => item.userId === userId)?.seconds ?? 0;
+  const active = totals.filter((item) => item.seconds > 0);
+  const members = active.length;
+  const ahead = active.filter((item) => item.seconds > mine).length;
+
+  return {
+    members,
+    rank: mine > 0 ? ahead + 1 : null,
+    percentile: mine > 0 && members > 0 ? Math.round(((members - ahead) / members) * 100) : null,
+    mySeconds: mine,
+    classSeconds: totals.reduce((sum, item) => sum + item.seconds, 0),
   };
 };
 

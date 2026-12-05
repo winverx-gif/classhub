@@ -178,14 +178,38 @@ const fetchChatStats = async (authToken) => {
   }
 }
 
+/**
+ * 2026-12-05：年度总结的「班级百分位」。
+ * 上游海报比的是他们全站 1940 个用户，我们改成班里真实的学习记录（后端 /api/study/report/rank）。
+ * 拿不到就返回 null，海报会退回上游口径（不会空一块、也不会报错）。
+ */
+const fetchClassRank = async (range) => {
+  if (!token.value) return null
+
+  try {
+    const query = new URLSearchParams({ from: range.start, to: range.end })
+    const response = await fetch(`/api/study/report/rank?${query.toString()}`, {
+      headers: { Authorization: `Bearer ${token.value}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(6000),
+    })
+    if (!response.ok) return null
+    const payload = await response.json()
+    const data = payload?.data ?? payload
+    return data && Number(data.members) > 0 ? data : null
+  } catch {
+    return null
+  }
+}
+
 const generateReport = async () => {
   if (isGenerating.value) return
   isGenerating.value = true
   reportMessage.value = ''
 
   try {
-    const chat = await fetchChatStats(token.value)
     const range = defaultRange()
+    const [chat, classRank] = await Promise.all([fetchChatStats(token.value), fetchClassRank(range)])
     const report = buildYearlyReport({
       dailyLog: dailyLog.value,
       plans: plans.value,
@@ -193,6 +217,7 @@ const generateReport = async () => {
       stats: props.stats,
       chat: chat || {},
       snapshot: SITE_SNAPSHOT,
+      classRank,
       siteInfo: { days: props.siteDays },
       nickname: username.value,
       start: range.start,
