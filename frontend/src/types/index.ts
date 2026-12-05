@@ -320,8 +320,9 @@ export interface Announcement {
   content: string;
   type: AnnouncementType;
   createdAt: string;
-  authorId: number;
-  author: { id: number; name: string };
+  /** 2026-12-05：系统自动发布的公告（每周结算）没有作者 → null */
+  authorId: number | null;
+  author: { id: number; name: string } | null;
 }
 
 export interface DutyAssignment {

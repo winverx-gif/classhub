@@ -427,7 +427,7 @@ const Announcements = () => {
               styles={{ root: { marginTop: 8 } }}
             >
               <Text variant="small" styles={{ root: { color: '#605e5c' } }}>
-                {item.author.name} · {formatDateTime(item.createdAt)}
+                {item.author?.name ?? '系统'} · {formatDateTime(item.createdAt)}
               </Text>
               <Text variant="small" styles={{ root: { color: '#0078d4' } }}>
                 点开查看详情 →

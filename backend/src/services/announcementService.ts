@@ -61,7 +61,8 @@ export const createAnnouncement = async (input: {
   title: string;
   content: string;
   type?: AnnouncementType;
-  authorId: number;
+  /** 2026-12-05：传 null = 系统自动发布（定时任务），界面上显示「系统」 */
+  authorId: number | null;
   notify?: boolean;
 }) => {
   const type = input.type ?? 'normal';

@@ -76,7 +76,7 @@ const AnnouncementDetail = () => {
             {item.title}
           </Text>
           <Text variant="small" styles={{ root: { color: '#605e5c' } }}>
-            [{ANNOUNCEMENT_TYPE_LABEL[item.type]}] {item.author.name} · {formatDateTime(item.createdAt)}
+            [{ANNOUNCEMENT_TYPE_LABEL[item.type]}] {item.author?.name ?? '系统'} · {formatDateTime(item.createdAt)}
           </Text>
           <Separator />
           <MarkdownContent content={item.content} />

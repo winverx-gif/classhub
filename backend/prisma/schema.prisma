@@ -159,9 +159,11 @@ model Announcement {
   content   String
   type      String   @default("normal") // "normal" | "important" | "duty"
   createdAt DateTime @default(now())
-  authorId  Int
+  // 2026-12-05：允许为空 = 系统自动发布（每周结算的公告），界面上显示「系统」。
+  // 以前 cron 只能借用「最早创建的超管账号」，于是服务器自动清零却署名了老师。
+  authorId  Int?
 
-  author User @relation(fields: [authorId], references: [id])
+  author User? @relation(fields: [authorId], references: [id])
 
   @@index([createdAt])
   @@map("announcements")

@@ -1,5 +1,4 @@
 import cron from 'node-cron';
-import { UserRole } from '@prisma/client';
 import prisma from '../utils/prisma';
 import { getWeekStart, getSemesterWeekNumber } from '../utils/constants';
 import { emitToAll } from '../socket';
@@ -63,25 +62,18 @@ export const runWeeklyReset = async (operatorId?: number) => {
     data: { archived: true },
   });
 
-  // 全班可见的消息统一走「公告」：普通公告进公告栏 + 一条普通小提醒（不重点提示，不群发大字报）
   // 2026-09-24 修落款：以前不管谁点的结算，作者都取「最早创建的超管账号」（= admin「霍乐」）。
-  // 现在优先用「谁点的」；只有定时任务（cron，没人操作）才回退到那个账号。
-  const author = operatorId
-    ? await prisma.user.findUnique({ where: { id: operatorId }, select: { id: true } })
-    : await prisma.user.findFirst({
-        where: { OR: [{ role: UserRole.SUPER_ADMIN }, { roles: { has: UserRole.SUPER_ADMIN } }] },
-        select: { id: true },
-      });
-  if (author) {
-    await createAnnouncement({
-      title: `本周积分已清零（第 ${snapshot.weekNumber} 周结束）`,
-      content:
-        '上周排行榜已存档，可以在「排行榜 → 历史存档」里查看。新的一周开始啦，继续加油！',
-      type: 'normal',
-      authorId: author.id,
-      notify: false,
-    });
-  }
+  // 现在优先用「谁点的」；定时任务（cron，没人操作）**传 null**，前端显示「系统」。
+  // 2026-12-05 再修：以前 cron 会回退到最早创建的超管，于是服务器自动清零却署名了老师（霍乐），
+  // 站长问「明明是服务器清零的，为什么署名是霍乐」——就是把人的名字安在了机器动作上。
+  await createAnnouncement({
+    title: `本周积分已清零（第 ${snapshot.weekNumber} 周结束）`,
+    content:
+      '上周排行榜已存档，可以在「排行榜 → 历史存档」里查看。新的一周开始啦，继续加油！',
+    type: 'normal',
+    authorId: operatorId ?? null,
+    notify: false,
+  });
   emitToAll('score:updated', { userId: 0, groupId: 0, value: 0, newValue: 0 });
 
   console.log(`[cron] 周积分归零完成：归档 ${archived.count} 条记录，${groups.length} 个小组`);
