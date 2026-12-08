@@ -154,7 +154,7 @@ const MyGroup = () => {
             {error}
           </MessageBar>
         )}
-        <Stack styles={{ root: { background: '#fff', padding: 24, borderRadius: 4 } }} tokens={{ childrenGap: 8 }}>
+        <Stack className="glass-card" styles={{ root: { padding: 24 } }} tokens={{ childrenGap: 8 }}>
           <Text variant="xLarge" styles={{ root: { fontWeight: 700 } }}>
             我的小组
           </Text>
@@ -216,7 +216,7 @@ const MyGroup = () => {
         <StatCard label="组长" value={data.group.leaderName ?? '未设置'} hint="负责本组组名、头像与日常事务" />
       </Stack>
 
-      <Stack styles={{ root: { background: '#fff', padding: 16, borderRadius: 4 } }} tokens={{ childrenGap: 8 }}>
+      <Stack className="glass-card" styles={{ root: { padding: 16 } }} tokens={{ childrenGap: 8 }}>
         <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
           组内成员（按积分排序）
         </Text>
@@ -229,7 +229,7 @@ const MyGroup = () => {
         />
       </Stack>
 
-      <Stack styles={{ root: { background: '#fff', padding: 16, borderRadius: 4 } }} tokens={{ childrenGap: 8 }}>
+      <Stack className="glass-card" styles={{ root: { padding: 16 } }} tokens={{ childrenGap: 8 }}>
         <Stack horizontal horizontalAlign="space-between" verticalAlign="center">
           <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
             本组最近的加减分

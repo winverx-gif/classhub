@@ -14,24 +14,22 @@ const Register = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'linear-gradient(135deg, #eff6fc 0%, #f3f2f1 100%)',
+        background: 'transparent',
         padding: 24,
       }}
     >
       <Stack
+        className="glass-card"
         tokens={{ childrenGap: 20, padding: 32 }}
         styles={{
           root: {
             width: 460,
             maxWidth: '100%',
-            background: '#fff',
-            borderRadius: 8,
-            boxShadow: '0 8px 28px rgba(0,0,0,0.12)',
           },
         }}
       >
         <Stack tokens={{ childrenGap: 4 }}>
-          <Text variant="xxLarge" styles={{ root: { fontWeight: 700, color: '#0078d4' } }}>
+          <Text variant="xxLarge" styles={{ root: { fontWeight: 700, color: 'var(--accent)' } }}>
             注册账号
           </Text>
           <Text styles={{ root: { color: '#605e5c' } }}>

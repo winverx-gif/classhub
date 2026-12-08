@@ -348,7 +348,7 @@ const DutySchedule = () => {
 
   /** 历史值日安排（2026-10-16 起：只给能编辑值日的人看，学生看不到） */
   const historySection = (
-    <Stack tokens={{ childrenGap: 12, padding: 16 }} styles={{ root: { background: '#fff', borderRadius: 4 } }}>
+    <Stack className="glass-card" tokens={{ childrenGap: 12, padding: 16 }}>
       <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
         历史值日安排
       </Text>
@@ -545,7 +545,8 @@ const DutySchedule = () => {
       {/* 预览：老师/同学看到的就是这个样子 */}
       <Stack
         tokens={{ childrenGap: 8, padding: 16 }}
-        styles={{ root: { background: '#fff', borderRadius: 4, borderLeft: '5px solid #0078d4' } }}
+        className="glass-card"
+        styles={{ root: { borderLeft: '5px solid var(--accent)' } }}
       >
         <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
           值日公告预览
@@ -579,7 +580,7 @@ const DutySchedule = () => {
       </Stack>
 
       {/* 编辑区 */}
-      <Stack tokens={{ childrenGap: 16, padding: 16 }} styles={{ root: { background: '#fff', borderRadius: 4 } }}>
+      <Stack className="glass-card" tokens={{ childrenGap: 16, padding: 16 }}>
         {!canEdit && (
           <MessageBar messageBarType={MessageBarType.info}>仅班主任可以编辑值日安排，你当前为查看模式。</MessageBar>
         )}

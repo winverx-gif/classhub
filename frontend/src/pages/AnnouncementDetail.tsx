@@ -62,15 +62,9 @@ const AnnouncementDetail = () => {
 
       {item && !loading && (
         <Stack
+          className="glass-card"
           tokens={{ childrenGap: 10 }}
-          styles={{
-            root: {
-              background: '#ffffff',
-              border: '1px solid #edebe9',
-              borderRadius: 6,
-              padding: '18px 22px',
-            },
-          }}
+          styles={{ root: { padding: '18px 22px' } }}
         >
           <Text variant="xxLarge" styles={{ root: { fontWeight: 600, lineHeight: '36px' } }}>
             {item.title}

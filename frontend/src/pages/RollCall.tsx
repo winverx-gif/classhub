@@ -264,7 +264,7 @@ const RollCall = () => {
         horizontalAlign="center"
         verticalAlign="center"
         tokens={{ childrenGap: 18, padding: '40px 24px' }}
-        styles={{ root: { background: '#ffffff', borderRadius: 8, boxShadow: '0 2px 10px rgba(0,0,0,0.06)' } }}
+        className="glass-card"
       >
         <Stack horizontalAlign="center" tokens={{ childrenGap: 6 }}>
           {/* 2026-09-29：头像跟着名字一起滚（以前只有抽完才显示头像） */}
@@ -420,7 +420,7 @@ const RollCall = () => {
       <Separator />
 
       {/* 本轮已抽 */}
-      <Stack tokens={{ childrenGap: 8, padding: 16 }} styles={{ root: { background: '#fff', borderRadius: 4 } }}>
+      <Stack className="glass-card" tokens={{ childrenGap: 8, padding: 16 }}>
         <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
           本轮已抽到（{pickedNames.length} 人）
         </Text>

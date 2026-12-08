@@ -55,7 +55,7 @@ const StatCard = ({
   avatar?: string | null;
   avatarSquare?: boolean;
 }) => (
-  <DocumentCard styles={{ root: { minWidth: 180, flex: 1 } }}>
+  <DocumentCard styles={{ root: { minWidth: 180, flex: 1, background: 'rgba(255,255,255,0.88)', border: '1px solid rgba(255,255,255,0.75)', borderRadius: 14, boxShadow: '0 10px 30px rgba(15,34,54,0.06)' } }}>
     <DocumentCardTitle title={label} shouldTruncate showAsSecondaryTitle />
     <Stack tokens={{ padding: '0 16px 16px', childrenGap: 4 }}>
       <Stack horizontal verticalAlign="center" tokens={{ childrenGap: 10 }}>
@@ -232,7 +232,7 @@ const Dashboard = () => {
       </Stack>
 
       <Stack horizontal wrap tokens={{ childrenGap: 16 }}>
-        <Stack styles={{ root: { flex: 2, minWidth: 320, background: '#fff', padding: 16, borderRadius: 4 } }} tokens={{ childrenGap: 8 }}>
+        <Stack className="glass-card" styles={{ root: { flex: 2, minWidth: 320, padding: 16 } }} tokens={{ childrenGap: 8 }}>
           <Stack horizontal horizontalAlign="space-between" verticalAlign="center">
             <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
               {feedScope === 'class' ? '全班最近积分变动' : '本组最近积分变动'}
@@ -267,7 +267,7 @@ const Dashboard = () => {
           )}
         </Stack>
 
-        <Stack styles={{ root: { flex: 1, minWidth: 280, background: '#fff', padding: 16, borderRadius: 4 } }} tokens={{ childrenGap: 12 }}>
+        <Stack className="glass-card" styles={{ root: { flex: 1, minWidth: 280, padding: 16 } }} tokens={{ childrenGap: 12 }}>
           <Stack horizontal horizontalAlign="space-between" verticalAlign="center">
             <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
               最新公告

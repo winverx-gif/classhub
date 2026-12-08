@@ -152,12 +152,10 @@ const ChangeLog = () => {
       {items.map((item) => (
         <div
           key={item.id}
+          className="glass-card"
           style={{
-            background: '#ffffff',
-            borderLeft: '5px solid #0078d4',
-            borderRadius: 6,
+            borderLeft: '5px solid var(--accent)',
             padding: '14px 18px',
-            boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
           }}
         >
           <Stack horizontal horizontalAlign="space-between" verticalAlign="start" wrap tokens={{ childrenGap: 8 }}>

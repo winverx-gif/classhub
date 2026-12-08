@@ -434,7 +434,7 @@ const Homework = () => {
 
       {/* 今日作业汇总：各科课代表发的作业都会并到同一条公告里，这里一次看全 */}
       {dayData && (
-        <Stack tokens={{ childrenGap: 8, padding: 16 }} styles={{ root: { background: '#fff', borderRadius: 4 } }}>
+        <Stack className="glass-card" tokens={{ childrenGap: 8, padding: 16 }}>
           <Stack horizontal horizontalAlign="space-between" verticalAlign="center" wrap tokens={{ childrenGap: 8 }}>
             <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
                {dayLabel}作业汇总（共 {dayData.subjectCount ?? dayData.subjects.length} 科、{dayData.total} 条）
@@ -510,7 +510,8 @@ const Homework = () => {
         {/* 左：我有权限布置的科目 */}
         <Stack
           tokens={{ childrenGap: 6, padding: 12 }}
-          styles={{ root: { width: 200, background: '#fff', borderRadius: 4 } }}
+          className="glass-card"
+          styles={{ root: { width: 200 } }}
         >
           <Text variant="small" styles={{ root: { color: '#605e5c', fontWeight: 600 } }}>
             科目（你能布置的）
@@ -562,7 +563,8 @@ const Homework = () => {
         {/* 右：当前科目的作业条目 */}
         <Stack
           tokens={{ childrenGap: 10, padding: 16 }}
-          styles={{ root: { flex: 1, minWidth: 320, background: '#fff', borderRadius: 4 } }}
+          className="glass-card"
+          styles={{ root: { flex: 1, minWidth: 320 } }}
         >
           <Stack horizontal verticalAlign="center" tokens={{ childrenGap: 8 }}>
             <Text variant="large" styles={{ root: { fontWeight: 600 } }}>

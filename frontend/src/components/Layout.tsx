@@ -234,7 +234,7 @@ const Layout = () => {
   );
 
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: '#f3f2f1' }}>
+    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: 'transparent' }}>
       {/* 侧边导航：电脑上固定左侧，手机上收成抽屉（点左上角三横按钮打开） */}
       {isMobile ? (
         <Panel
@@ -249,11 +249,11 @@ const Layout = () => {
         </Panel>
       ) : (
         <aside
+          className="glass-shell"
           style={{
             width: 232,
             flexShrink: 0,
-            background: '#ffffff',
-            borderRight: '1px solid #edebe9',
+            borderRight: '1px solid #e2e8f0',
             overflowY: 'auto',
           }}
         >
@@ -264,11 +264,12 @@ const Layout = () => {
       {/* 主区域 */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <header
+          className="glass-shell"
           style={{
             height: 56,
             flexShrink: 0,
-            background: '#ffffff',
-            borderBottom: '1px solid #edebe9',
+            borderBottom: '1px solid #e2e8f0',
+            boxShadow: '0 1px 2px rgba(15, 34, 54, 0.04)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
