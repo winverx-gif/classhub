@@ -348,7 +348,7 @@ const StudentManagement = () => {
 
       <ImportStudentsDialog isOpen={importOpen} onDismiss={() => setImportOpen(false)} onDone={() => void load()} />
 
-      <Stack horizontal wrap verticalAlign="end" tokens={{ childrenGap: 12 }} styles={{ root: { background: '#fff', padding: 16, borderRadius: 4 } }}>
+      <Stack className="glass-card" horizontal wrap verticalAlign="end" tokens={{ childrenGap: 12 }}>
         <FilterSearchBox
           label="搜索学生"
           placeholder="搜姓名 / 学号"
@@ -406,7 +406,7 @@ const StudentManagement = () => {
 
       {/* 改资料 */}
       {/* 权限说明 */}
-      <Stack tokens={{ childrenGap: 8 }} styles={{ root: { background: '#fff', borderRadius: 4, padding: 16 } }}>
+      <Stack className="glass-card" tokens={{ childrenGap: 8 }}>
         <Text variant="xLarge" styles={{ root: { fontWeight: 700 } }}>
           权限说明
         </Text>

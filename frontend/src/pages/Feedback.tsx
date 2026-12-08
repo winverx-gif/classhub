@@ -322,12 +322,11 @@ const Feedback = () => {
   const renderItem = (item: FeedbackRow, manageable: boolean) => (
     <Stack
       key={item.id}
+      className="glass-card"
       tokens={{ childrenGap: 8 }}
       styles={{
         root: {
           padding: 14,
-          background: '#fff',
-          borderRadius: 4,
           borderLeft: `4px solid ${KIND_STYLE[item.kind]?.background === '#fff4ce' ? '#f7a600' : '#0078d4'}`,
         },
       }}

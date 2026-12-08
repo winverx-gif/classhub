@@ -298,7 +298,7 @@ const GroupManagement = () => {
         <Stack
           key={group.id}
           tokens={{ childrenGap: 12, padding: 16 }}
-          styles={{ root: { background: '#fff', borderRadius: 4, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' } }}
+          className="glass-card"
         >
           <Stack horizontal horizontalAlign="space-between" verticalAlign="center" wrap tokens={{ childrenGap: 12 }}>
             <Stack horizontal verticalAlign="center" tokens={{ childrenGap: 12 }}>

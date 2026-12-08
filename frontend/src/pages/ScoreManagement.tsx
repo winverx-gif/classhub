@@ -271,7 +271,7 @@ const ScoreManagement = () => {
         <DefaultButton text="刷新" iconProps={{ iconName: 'Refresh' }} onClick={() => void load()} disabled={busy} />
       </PageHeader>
 
-      <Stack horizontal wrap verticalAlign="end" tokens={{ childrenGap: 12 }} styles={{ root: { background: '#fff', padding: 16, borderRadius: 4 } }}>
+      <Stack className="glass-card" horizontal wrap verticalAlign="end" tokens={{ childrenGap: 12 }}>
         <Dropdown
           label="小组"
           styles={{ root: { width: 180 } }}
@@ -441,8 +441,8 @@ const ScoreManagement = () => {
 
       {/* 积分结算：2026-09-23 起默认手动结算，也可以打开自动 / 按周取消 */}
       <Stack
+        className="glass-card"
         tokens={{ childrenGap: 10, padding: 16 }}
-        styles={{ root: { background: '#fff', borderRadius: 4 } }}
       >
         <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
           积分结算

@@ -225,11 +225,11 @@ const TeacherManagement = () => {
       </PageHeader>
 
       <Stack
+        className="glass-card"
         horizontal
         wrap
         verticalAlign="end"
         tokens={{ childrenGap: 12 }}
-        styles={{ root: { background: '#fff', padding: 16, borderRadius: 4 } }}
       >
         <FilterSearchBox
           label="搜索老师"
@@ -260,7 +260,7 @@ const TeacherManagement = () => {
       <Separator />
 
       {/* 教师版身份说明 */}
-      <Stack tokens={{ childrenGap: 8 }} styles={{ root: { background: '#fff', borderRadius: 4, padding: 16 } }}>
+      <Stack className="glass-card" tokens={{ childrenGap: 8 }}>
         <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
           老师身份说明（权限和学生那边完全一样，只是名字更适合老师）
         </Text>

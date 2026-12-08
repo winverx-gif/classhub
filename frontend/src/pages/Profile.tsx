@@ -227,7 +227,7 @@ const Profile = () => {
         </MessageBar>
       )}
 
-      <Stack tokens={{ childrenGap: 16, padding: 20 }} styles={{ root: { background: '#fff', borderRadius: 4 } }}>
+      <Stack className="glass-card" tokens={{ childrenGap: 16, padding: 20 }}>
         {message && (
           <MessageBar messageBarType={MessageBarType.success} onDismiss={() => setMessage(null)}>
             {message}
@@ -322,7 +322,7 @@ const Profile = () => {
       <EmailBinding />
 
       {/* 我的身份和权限（只读，方便同学搞清自己到底能做什么） */}
-      <Stack tokens={{ childrenGap: 10, padding: 16 }} styles={{ root: { background: '#fff', borderRadius: 4 } }}>
+      <Stack className="glass-card" tokens={{ childrenGap: 10, padding: 16 }}>
         <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
           我的身份和权限
         </Text>
@@ -376,8 +376,9 @@ const Profile = () => {
 
       <Stack horizontal wrap tokens={{ childrenGap: 16 }}>
         <Stack
+          className="glass-card"
           tokens={{ childrenGap: 8, padding: 16 }}
-          styles={{ root: { flex: 2, minWidth: 320, background: '#fff', borderRadius: 4 } }}
+          styles={{ root: { flex: 2, minWidth: 320 } }}
         >
           <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
             个人积分明细
@@ -415,8 +416,9 @@ const Profile = () => {
         </Stack>
 
         <Stack
+          className="glass-card"
           tokens={{ childrenGap: 8, padding: 16 }}
-          styles={{ root: { flex: 1, minWidth: 280, background: '#fff', borderRadius: 4 } }}
+          styles={{ root: { flex: 1, minWidth: 280 } }}
         >
           <Stack horizontal horizontalAlign="space-between" verticalAlign="center">
             <Text variant="large" styles={{ root: { fontWeight: 600 } }}>
