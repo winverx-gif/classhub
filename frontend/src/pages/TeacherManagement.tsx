@@ -248,13 +248,15 @@ const TeacherManagement = () => {
           还没有老师账号。点右上角「添加教师」就能新建（班主任自己的账号在这里改资料 / 改密码）。
         </Text>
       ) : (
-        <DetailsList
-          items={teachers}
-          columns={columns}
-          selectionMode={SelectionMode.none}
-          layoutMode={DetailsListLayoutMode.justified}
-          compact
-        />
+        <Stack className="glass-card" styles={{ root: { padding: 10 } }}>
+          <DetailsList
+            items={teachers}
+            columns={columns}
+            selectionMode={SelectionMode.none}
+            layoutMode={DetailsListLayoutMode.justified}
+            compact
+          />
+        </Stack>
       )}
 
       <Separator />

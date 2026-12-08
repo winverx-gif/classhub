@@ -371,13 +371,15 @@ const StudentManagement = () => {
       {students.length === 0 ? (
         <Text styles={{ root: { color: '#605e5c' } }}>没有找到学生，可以点右上角「批量导入」按名单建号。</Text>
       ) : (
-        <DetailsList
-          items={students}
-          columns={columns}
-          selectionMode={SelectionMode.none}
-          layoutMode={DetailsListLayoutMode.justified}
-          compact
-        />
+        <Stack className="glass-card" styles={{ root: { padding: 10 } }}>
+          <DetailsList
+            items={students}
+            columns={columns}
+            selectionMode={SelectionMode.none}
+            layoutMode={DetailsListLayoutMode.justified}
+            compact
+          />
+        </Stack>
       )}
 
       <Separator />

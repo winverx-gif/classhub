@@ -2,8 +2,6 @@ import {
   DefaultButton,
   DetailsList,
   DetailsListLayoutMode,
-  DocumentCard,
-  DocumentCardTitle,
   IColumn,
   MessageBar,
   MessageBarType,
@@ -18,6 +16,7 @@ import * as groupService from '../services/groupService';
 import { getErrorMessage } from '../services/api';
 import LoadingSpinner from '../components/LoadingSpinner';
 import PageHeader from '../components/PageHeader';
+import StatCard from '../components/StatCard';
 import ScoreBadge from '../components/ScoreBadge';
 import { useAuth } from '../hooks/useAuth';
 import { useRealtimeVersion } from '../hooks/useNotification';
@@ -25,42 +24,6 @@ import { resolveRoles, roleLabels } from '../utils/permissions';
 import { formatDateTime } from '../utils/format';
 import type { MyGroupMember, MyGroupRecord, MyGroupView } from '../types';
 
-/** 统计小卡片 */
-const StatCard = ({
-  label,
-  value,
-  color = '#323130',
-  hint,
-  avatar,
-}: {
-  label: string;
-  value: string;
-  color?: string;
-  hint?: string;
-  /** 小组头像（选填，只有「我的小组」那张卡会传） */
-  avatar?: string | null;
-}) => (
-  <DocumentCard styles={{ root: { minWidth: 170, flex: 1 } }}>
-    <DocumentCardTitle title={label} shouldTruncate showAsSecondaryTitle />
-    <Stack tokens={{ padding: '0 16px 16px', childrenGap: 4 }}>
-      {avatar && (
-        <img
-          src={avatar}
-          alt=""
-          style={{ width: 48, height: 48, borderRadius: 12, objectFit: 'cover' }}
-        />
-      )}
-      <Text styles={{ root: { fontSize: 26, fontWeight: 700, color } }}>{value}</Text>
-      {hint && (
-        <Text variant="small" styles={{ root: { color: '#605e5c' } }}>
-          {hint}
-        </Text>
-      )}
-    </Stack>
-  </DocumentCard>
-);
-
-/** 我的小组：看自己所在的组、组内成员、本组加减分情况 */
 const MyGroup = () => {
   const { user } = useAuth();
   const version = useRealtimeVersion();

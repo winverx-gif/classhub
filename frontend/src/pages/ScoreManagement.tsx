@@ -330,7 +330,7 @@ const ScoreManagement = () => {
       {loading ? (
         <LoadingSpinner label="正在加载积分明细…" />
       ) : (
-        <>
+        <Stack className="glass-card" styles={{ root: { padding: 16 } }} tokens={{ childrenGap: 10 }}>
           <Text variant="small" styles={{ root: { color: '#605e5c' } }}>
             共 {total} 条记录，当前第 {page}/{totalPages} 页
             {from || to ? ` · 时间范围 ${from ? formatDate(from) : '不限'} ~ ${to ? formatDate(to) : '不限'}` : ''}
@@ -428,7 +428,7 @@ const ScoreManagement = () => {
             <DefaultButton text="上一页" disabled={page <= 1} onClick={() => setPage((p) => Math.max(p - 1, 1))} />
             <DefaultButton text="下一页" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(p + 1, totalPages))} />
           </Stack>
-        </>
+        </Stack>
       )}
 
       <Separator />

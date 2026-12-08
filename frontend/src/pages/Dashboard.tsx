@@ -1,8 +1,6 @@
 import {
   DetailsList,
   DetailsListLayoutMode,
-  DocumentCard,
-  DocumentCardTitle,
   IColumn,
   MessageBar,
   MessageBarType,
@@ -22,6 +20,7 @@ import * as dutyService from '../services/dutyService';
 import * as groupService from '../services/groupService';
 import * as scoreService from '../services/scoreService';
 import LoadingSpinner from '../components/LoadingSpinner';
+import StatCard from '../components/StatCard';
 import ScoreBadge from '../components/ScoreBadge';
 import Avatar from '../components/Avatar';
 import { ANNOUNCEMENT_TYPE_LABEL } from '../utils/constants';
@@ -38,38 +37,6 @@ type ScoreFeedRow = {
   reason: string;
   value: number;
 };
-
-const StatCard = ({
-  label,
-  value,
-  color = '#323130',
-  hint,
-  avatar,
-  avatarSquare = false,
-}: {
-  label: string;
-  value: string;
-  color?: string;
-  hint?: string;
-  /** 有头像时显示在数值左边（2026-09-28 第 10 条：本周值日小组卡片带小组头像） */
-  avatar?: string | null;
-  avatarSquare?: boolean;
-}) => (
-  <DocumentCard styles={{ root: { minWidth: 180, flex: 1, background: 'rgba(255,255,255,0.88)', border: '1px solid rgba(255,255,255,0.75)', borderRadius: 14, boxShadow: '0 10px 30px rgba(15,34,54,0.06)' } }}>
-    <DocumentCardTitle title={label} shouldTruncate showAsSecondaryTitle />
-    <Stack tokens={{ padding: '0 16px 16px', childrenGap: 4 }}>
-      <Stack horizontal verticalAlign="center" tokens={{ childrenGap: 10 }}>
-        {avatar && <Avatar src={avatar} name={value} size={36} square={avatarSquare} />}
-        <Text styles={{ root: { fontSize: 28, fontWeight: 700, color } }}>{value}</Text>
-      </Stack>
-      {hint && (
-        <Text variant="small" styles={{ root: { color: '#605e5c' } }}>
-          {hint}
-        </Text>
-      )}
-    </Stack>
-  </DocumentCard>
-);
 
 const Dashboard = () => {
   const { user, hasCap } = useAuth();
