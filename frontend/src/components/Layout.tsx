@@ -140,6 +140,10 @@ const Layout = () => {
     admin: false,
     mine: true,
   });
+  /** 2026-12-10 修：在「管理」页时曾经强制展开、且禁止收起（怕把当前页藏起来）。
+      结果是在管理页点过菜单后，这一组再也收不回去。现在记一个「用户手动开合过」的标记：
+      没手动点过 → 在管理页自动展开；手动点过 → 完全听用户的。 */
+  const [adminToggled, setAdminToggled] = useState(false);
   /** 在线名单面板 */
   const [onlineOpen, setOnlineOpen] = useState(false);
   const isMobile = useIsMobile();
@@ -185,21 +189,21 @@ const Layout = () => {
       const items = NAV_ITEMS.filter((item) => item.group === groupKey && canSee(item));
       if (items.length === 0) return;
       const links: INavLink[] = items.map(toLink);
-      const adminExpanded = adminActive || groupOpen.admin;
+      const adminExpanded = adminToggled ? groupOpen.admin : adminActive || groupOpen.admin;
       groups.push({
         // 首页组不显示标题，免得顶上多一行字
         ...(NAV_GROUP_LABEL[groupKey] ? { name: NAV_GROUP_LABEL[groupKey] } : {}),
         links,
         isExpanded: groupKey === 'admin' ? adminExpanded : groupOpen[groupKey],
         onHeaderClick: () => {
-          // 在管理页时不允许收起（否则会把当前页藏起来）
-          if (groupKey === 'admin' && adminActive) return;
+          // 用户手动点过组标题之后，就完全按用户的选择来（包括在管理页收起）
+          if (groupKey === 'admin') setAdminToggled(true);
           setGroupOpen((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
         },
       });
     });
     return groups;
-  }, [user, location.pathname, groupOpen]);
+  }, [user, location.pathname, groupOpen, adminToggled]);
 
   const roleLabel = roleLabels(resolveRoles(user));
 
