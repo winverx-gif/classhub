@@ -35,7 +35,7 @@ body {
   /* 2026-12-10：换成插画壁纸（5.jpg 轻度模糊 + 18% 白纱，桌面 2560 宽 / 58KB）。
      图片缺失时下面这层渐变会顶上，不会白屏。 */
   background-image:
-    url('/bg.webp'),
+    url('/bg.webp?v=2'),
     linear-gradient(180deg, #f6faff 0%, #e9f0f9 100%);
 }
 
@@ -43,7 +43,7 @@ body {
 @media (max-width: 899px) {
   body {
     background-image:
-      url('/bg-mobile.webp'),
+      url('/bg-mobile.webp?v=2'),
       linear-gradient(180deg, #f6faff 0%, #e9f0f9 100%);
   }
 }
