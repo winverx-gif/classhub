@@ -118,12 +118,20 @@ body {
   border-radius: 8px;
 }
 
+/* 侧栏：Fluent 的选中项是一块实心浅灰（neutralLighter），压在玻璃上像贴了条纸。
+   这里连 hover / 选中一起改成半透明淡蓝，让壁纸和模糊透上来；!important 是因为
+   Fluent 的样式是运行时注入的、排在后面，同权重会盖掉我们的规则。 */
 .ms-Nav-link:hover {
-  background: rgba(15, 108, 189, 0.07);
+  background: rgba(15, 108, 189, 0.07) !important;
 }
 
-.ms-Nav-link.is-selected {
-  background: rgba(15, 108, 189, 0.1);
+.ms-Nav-link:active {
+  background: rgba(15, 108, 189, 0.1) !important;
+}
+
+.ms-Nav-link.is-selected,
+.ms-Nav-link.is-selected:hover {
+  background: rgba(15, 108, 189, 0.12) !important;
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
