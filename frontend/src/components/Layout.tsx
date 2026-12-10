@@ -6,6 +6,7 @@ import {
   IconButton,
   INavLink,
   INavLinkGroup,
+  IRenderFunction,
   Nav,
   Panel,
   PanelType,
@@ -62,6 +63,26 @@ const NAV_GROUP_LABEL: Record<NavGroupKey, string> = {
 };
 
 const NAV_GROUP_ORDER: NavGroupKey[] = ['main', 'class', 'score', 'tools', 'admin', 'mine'];
+
+/**
+ * pathname 应该高亮哪个菜单项（2026-12-10）
+ * 取「最长的、pathname 等于它或以 `它/` 开头的」那一项 —— 子页面（/announcements/12）也能高亮父菜单。
+ */
+/** 组标题后面挂一个小圆点（当前页在这个收起的组里时用） */
+const renderGroupHeaderWithDot: IRenderFunction<INavLinkGroup> = (props, defaultRender) => (
+  <span className="nav-group-header-wrap">
+    {defaultRender?.(props)}
+    <span className="nav-group-dot" title="当前页面在这个分组里" />
+  </span>
+);
+
+const navKeyForPath = (pathname: string): string => {
+  if (pathname === '/') return '/';
+  const matched = NAV_ITEMS.filter(
+    (item) => item.key !== '/' && (pathname === item.key || pathname.startsWith(`${item.key}/`)),
+  ).sort((a, b) => b.key.length - a.key.length);
+  return matched[0]?.key ?? '';
+};
 
 /** 通知类型徽标 */
 const NOTIFICATION_BADGE: Record<string, { text: string; color: string; background: string }> = {
@@ -186,16 +207,27 @@ const Layout = () => {
     const isUnder = (base: string) =>
       location.pathname === base || location.pathname.startsWith(`${base}/`);
     const adminActive = NAV_ITEMS.some((item) => item.group === 'admin' && isUnder(item.key));
+    /** 当前页属于哪个组（用来给「收起的组」标一个小圆点） */
+    const activeGroupKey = NAV_ITEMS.find((item) => item.key === navKeyForPath(location.pathname))?.group;
     NAV_GROUP_ORDER.forEach((groupKey) => {
       const items = NAV_ITEMS.filter((item) => item.group === groupKey && canSee(item));
       if (items.length === 0) return;
       const links: INavLink[] = items.map(toLink);
       const adminExpanded = adminToggled ? groupOpen.admin : adminActive || groupOpen.admin;
+      const expanded = groupKey === 'admin' ? adminExpanded : groupOpen[groupKey];
+      // 组收起来了、但当前页面就在这一组里 → 标题右侧点一个小蓝点，提示「你在这里」
+      const showActiveDot = !expanded && groupKey === activeGroupKey;
       groups.push({
         // 首页组不显示标题，免得顶上多一行字
         ...(NAV_GROUP_LABEL[groupKey] ? { name: NAV_GROUP_LABEL[groupKey] } : {}),
         links,
-        isExpanded: groupKey === 'admin' ? adminExpanded : groupOpen[groupKey],
+        isExpanded: expanded,
+        ...(showActiveDot
+          ? {
+              // 复用 Fluent 默认的标题（箭头 + 点击开合），只在外面套一层，加一个圆点
+              onRenderGroupHeader: renderGroupHeaderWithDot,
+            }
+          : {}),
         onHeaderClick: () => {
           // 用户手动点过组标题之后，就完全按用户的选择来（包括在管理页收起）
           if (groupKey === 'admin') setAdminToggled(true);
@@ -213,13 +245,7 @@ const Layout = () => {
    * 以前直接用 location.pathname：进到 /announcements/12 这种子页面时，一个菜单都不亮。
    * 现在取「最长的、pathname 以它开头的」那个菜单项。
    */
-  const selectedNavKey = useMemo(() => {
-    if (location.pathname === '/') return '/';
-    const matched = NAV_ITEMS.filter(
-      (item) => item.key !== '/' && (location.pathname === item.key || location.pathname.startsWith(`${item.key}/`)),
-    ).sort((a, b) => b.key.length - a.key.length);
-    return matched[0]?.key ?? '';
-  }, [location.pathname]);
+  const selectedNavKey = useMemo(() => navKeyForPath(location.pathname), [location.pathname]);
 
   // 左侧导航内容（电脑上固定在左边，手机上装进抽屉，同一份内容）
   const navContent = (

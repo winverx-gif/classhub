@@ -507,3 +507,23 @@ body {
 .ms-Pivot-link:hover {
   background-color: rgba(15, 108, 189, 0.08) !important;
 }
+/* ---------- 收起的组：标题挂一个小圆点（2026-12-10） ----------
+   组收起来后，如果当前页面就在这一组里，菜单上看不到高亮，容易迷路。
+   在组标题右侧点一个 6px 的蓝点，不改开合状态。 */
+.nav-group-header-wrap {
+  position: relative;
+  display: block;
+}
+
+.nav-group-dot {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  background: var(--accent);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+}
