@@ -399,7 +399,7 @@ const Layout = () => {
           </Stack>
         </header>
 
-        <main style={{ flex: 1, overflowY: 'auto', padding: isMobile ? 12 : 24, overflowX: 'hidden' }}>
+        <main className="content-surface">
           <Suspense fallback={<LoadingSpinner label="正在加载页面…" />}>
             <Outlet />
           </Suspense>

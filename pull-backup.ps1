@@ -1,6 +1,13 @@
-# Pull the latest ClassHub database backup from the laptop share to this desktop.
+﻿# Pull ClassHub database backups from the laptop share to this desktop.
 # Why: the only other copy lives on the laptop itself; if that disk dies, data is gone.
 # Runs daily at 22:20 (the laptop backup job fires at 22:00).
+#
+# 2026-12-10: changed from "pull only the newest file" to "backfill everything missing".
+#   The old version skipped whole days whenever the desktop was off/asleep at 22:20
+#   (e.g. 2026-12-05 was never copied and could never be recovered by the job).
+#   Now every daily .sql that is not here yet gets copied, so one missed run heals itself
+#   on the next run.
+#
 # NOTE: keep this file pure ASCII -- PowerShell 5.1 reads .ps1 as GBK and Chinese text breaks.
 # DEPENDENCY: the laptop must keep this IP. It was 192.0.2.1.105 before, now 192.0.2.10,
 # so bind it in the router DHCP (MAC reservation) or set a static IP on the laptop.
@@ -23,25 +30,52 @@ function Write-Log([string]$msg) {
     Write-Host $line
 }
 
+function Test-SameFile([string]$a, [string]$b) {
+    if (-not (Test-Path $b)) { return $false }
+    if ((Get-Item $a).Length -ne (Get-Item $b).Length) { return $false }
+    return (Get-FileHash $a -Algorithm MD5).Hash -eq (Get-FileHash $b -Algorithm MD5).Hash
+}
+
 try {
     if (-not (Test-Path $Source)) {
         throw "source not reachable: $Source (is the laptop on and logged in?)"
     }
 
-    $latest = Get-ChildItem $Source -Filter 'class_manager_*.sql' -File |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 1
-    if (-not $latest) {
+    $sourceFiles = Get-ChildItem $Source -Filter 'class_manager_*.sql' -File | Sort-Object Name
+    if (-not $sourceFiles) {
         throw "no backup file found in $Source"
     }
 
-    $target = Join-Path $Dest $latest.Name
-    if ((Test-Path $target) -and ((Get-Item $target).Length -eq $latest.Length)) {
-        Write-Log "already have $($latest.Name) ($($latest.Length) bytes) - skip"
+    $pulled = 0
+    $skipped = 0
+
+    foreach ($file in $sourceFiles) {
+        $target = Join-Path $Dest $file.Name
+        if (Test-SameFile $file.FullName $target) {
+            $skipped++
+            continue
+        }
+
+        Copy-Item $file.FullName $target -Force
+
+        # Z: sometimes reports the copy as done before the bytes hit disk; verify and retry once.
+        if (-not (Test-SameFile $file.FullName $target)) {
+            Start-Sleep -Milliseconds 400
+            Copy-Item $file.FullName $target -Force
+            if (-not (Test-SameFile $file.FullName $target)) {
+                throw "checksum mismatch after copy: $($file.Name)"
+            }
+        }
+
+        Write-Log "pulled $($file.Name) ($($file.Length) bytes)"
+        $pulled++
+    }
+
+    if ($pulled -eq 0) {
+        Write-Log "up to date: $skipped file(s) already local"
     }
     else {
-        Copy-Item $latest.FullName $target -Force
-        Write-Log "pulled $($latest.Name) ($($latest.Length) bytes)"
+        Write-Log "backfilled $pulled file(s); $skipped already local"
     }
 
     # Keep the newest $Keep copies, delete the rest.

@@ -126,6 +126,7 @@ const ForgotPassword = () => {
         padding: 24,
       }}
     >
+      <div className="auth-bg" aria-hidden="true" />
       <Stack
         className="glass-card"
         tokens={{ childrenGap: 16, padding: 32 }}
