@@ -29,14 +29,23 @@ body,
 body {
   background-color: #eef3f9;
   background-attachment: fixed;
-  background-image:
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><circle cx='1' cy='1' r='1.3' fill='%230f6cbd' fill-opacity='0.14'/></svg>"),
-    radial-gradient(700px 520px at 50% 40%, rgba(147, 197, 253, 0.35) 0%, rgba(147, 197, 253, 0) 70%),
-    radial-gradient(1100px 780px at 8% -12%, #cfe7ff 0%, rgba(207, 231, 255, 0) 62%),
-    radial-gradient(980px 700px at 94% -8%, #e2d9ff 0%, rgba(226, 217, 255, 0) 58%),
-    radial-gradient(900px 640px at 46% 114%, #c9efe8 0%, rgba(201, 239, 232, 0) 62%),
-    linear-gradient(180deg, #f6faff 0%, #e9f0f9 100%);
   background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+  /* 2026-12-10：换成插画壁纸（5.jpg 轻度模糊 + 18% 白纱，桌面 2560 宽 / 58KB）。
+     图片缺失时下面这层渐变会顶上，不会白屏。 */
+  background-image:
+    url('/bg.webp'),
+    linear-gradient(180deg, #f6faff 0%, #e9f0f9 100%);
+}
+
+/* 手机：竖版裁切（樱花区，不含人物），37KB */
+@media (max-width: 899px) {
+  body {
+    background-image:
+      url('/bg-mobile.webp'),
+      linear-gradient(180deg, #f6faff 0%, #e9f0f9 100%);
+  }
 }
 
 /* ---------- 玻璃容器（2026-12-08，12-08 晚加强） ----------
@@ -52,7 +61,7 @@ body {
 }
 
 .glass-shell {
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.9);
   border-color: rgba(226, 232, 240, 0.9);
 }
 
@@ -66,9 +75,9 @@ body {
     }
 
     .glass-shell {
-      background: rgba(255, 255, 255, 0.55);
-      -webkit-backdrop-filter: blur(26px) saturate(170%);
-      backdrop-filter: blur(26px) saturate(170%);
+      background: rgba(255, 255, 255, 0.66);
+      -webkit-backdrop-filter: blur(26px) saturate(150%);
+      backdrop-filter: blur(26px) saturate(150%);
     }
   }
 }
