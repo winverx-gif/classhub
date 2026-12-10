@@ -35,34 +35,15 @@ body {
   /* 2026-12-10：换成插画壁纸（5.jpg 轻度模糊 + 18% 白纱，桌面 2560 宽 / 58KB）。
      图片缺失时下面这层渐变会顶上，不会白屏。 */
   background-image:
-    url('/bg-soft.webp?v=3'),
+    url('/bg.webp?v=2'),
     linear-gradient(180deg, #f6faff 0%, #e9f0f9 100%);
-}
-
-/* 登录 / 注册 / 找回密码：用彩色鲜版壁纸盖在柔化底色上（2026-12-10）
-   应用内的表格/列表太多，鲜壁纸会跟内容打架，所以只在认证页露出来。 */
-.auth-bg {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image: url('/bg.webp?v=3');
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
-}
-
-@media (max-width: 899px) {
-  .auth-bg {
-    background-image: url('/bg-mobile.webp?v=3');
-  }
 }
 
 /* 手机：竖版裁切（樱花区，不含人物），37KB */
 @media (max-width: 899px) {
   body {
     background-image:
-      url('/bg-soft-mobile.webp?v=3'),
+      url('/bg-mobile.webp?v=2'),
       linear-gradient(180deg, #f6faff 0%, #e9f0f9 100%);
   }
 }
@@ -491,60 +472,29 @@ body {
   white-space: pre-wrap;
   word-break: break-word;
 }
-/* ---------- 内容面板（2026-12-10） ----------
-   壁纸只做"外框"，正文区放在一层面板上：
-   标题、页签、说明文字这些没有卡片包着的东西，直接压在插画上会看不清。
-   面板本身半透明，但足够实，保证对比度；手机上调到 0.9，几乎不透明。 */
-.content-surface {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  margin: 14px 16px 16px;
-  padding: 20px 22px 26px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  box-shadow: 0 12px 34px rgba(15, 34, 54, 0.06);
+/* ---------- 按钮 / 页签的悬浮态（2026-12-10 站长要求） ----------
+   Fluent 默认 hover 是一整块实心灰（neutralLight），压在壁纸/玻璃卡上像突然贴了张灰纸。
+   改成一层很淡的蓝，hover 只做"提示"，不改变版面观感。 */
+.ms-Button:hover,
+.ms-Button--default:hover,
+.ms-Button--icon:hover {
+  background-color: rgba(15, 108, 189, 0.1) !important;
 }
 
-@media (min-width: 900px) {
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .content-surface {
-      background: rgba(255, 255, 255, 0.72);
-      -webkit-backdrop-filter: blur(12px) saturate(140%);
-      backdrop-filter: blur(12px) saturate(140%);
-    }
-  }
+.ms-Button:active,
+.ms-Button--default:active,
+.ms-Button--icon:active {
+  background-color: rgba(15, 108, 189, 0.16) !important;
 }
 
-@media (max-width: 899px) {
-  .content-surface {
-    margin: 8px;
-    padding: 14px 12px 18px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.9);
-  }
-}
-/* ---------- 页签（Pivot）去白底（2026-12-10） ----------
-   Fluent 默认给选中项一块实心白底，压在壁纸/玻璃面板上像贴上去的纸片。
-   改成：全部透明，选中项只留一层很淡的白 + 顶部圆角，靠蓝色下划线区分。 */
-.ms-Pivot-link,
-.ms-Pivot-link:hover,
-.ms-Pivot-link:active {
-  background: transparent !important;
+.ms-Button--primary:hover {
+  background-color: #0c5a9e !important;
 }
 
-.ms-Pivot-link.is-selected {
-  background: rgba(255, 255, 255, 0.55) !important;
-  border-radius: 8px 8px 0 0;
+.ms-Button--primary:active {
+  background-color: #0a4f8a !important;
 }
 
-@media (min-width: 900px) {
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .ms-Pivot-link.is-selected {
-      background: rgba(255, 255, 255, 0.35) !important;
-      -webkit-backdrop-filter: blur(8px);
-      backdrop-filter: blur(8px);
-    }
-  }
+.ms-Pivot-link:hover {
+  background-color: rgba(15, 108, 189, 0.08) !important;
 }

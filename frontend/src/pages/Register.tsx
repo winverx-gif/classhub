@@ -18,7 +18,6 @@ const Register = () => {
         padding: 24,
       }}
     >
-      <div className="auth-bg" aria-hidden="true" />
       <Stack
         className="glass-card"
         tokens={{ childrenGap: 20, padding: 32 }}
