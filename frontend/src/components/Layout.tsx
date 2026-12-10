@@ -182,9 +182,10 @@ const Layout = () => {
     }
 
     // 2026-11-26：当前正停留在「管理」组里的某一页时，这一组必须展开
-    const adminActive = NAV_ITEMS.some(
-      (item) => item.group === 'admin' && location.pathname === item.key,
-    );
+    // 2026-12-10：改成前缀匹配 —— 以后管理组里加子页面（/students/123 这种）也能自动展开
+    const isUnder = (base: string) =>
+      location.pathname === base || location.pathname.startsWith(`${base}/`);
+    const adminActive = NAV_ITEMS.some((item) => item.group === 'admin' && isUnder(item.key));
     NAV_GROUP_ORDER.forEach((groupKey) => {
       const items = NAV_ITEMS.filter((item) => item.group === groupKey && canSee(item));
       if (items.length === 0) return;
@@ -207,6 +208,19 @@ const Layout = () => {
 
   const roleLabel = roleLabels(resolveRoles(user));
 
+  /**
+   * 当前菜单高亮哪一项（2026-12-10）
+   * 以前直接用 location.pathname：进到 /announcements/12 这种子页面时，一个菜单都不亮。
+   * 现在取「最长的、pathname 以它开头的」那个菜单项。
+   */
+  const selectedNavKey = useMemo(() => {
+    if (location.pathname === '/') return '/';
+    const matched = NAV_ITEMS.filter(
+      (item) => item.key !== '/' && (location.pathname === item.key || location.pathname.startsWith(`${item.key}/`)),
+    ).sort((a, b) => b.key.length - a.key.length);
+    return matched[0]?.key ?? '';
+  }, [location.pathname]);
+
   // 左侧导航内容（电脑上固定在左边，手机上装进抽屉，同一份内容）
   const navContent = (
     <>
@@ -221,7 +235,7 @@ const Layout = () => {
       <Separator />
       <Nav
         groups={navGroups}
-        selectedKey={location.pathname}
+        selectedKey={selectedNavKey}
         onLinkClick={(event, item) => {
           // 自习室是新标签页打开的外链，交给它自己的 onClick 处理，不走路由
           if (item?.key === '/study') return;
