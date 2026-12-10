@@ -525,3 +525,26 @@ body {
     background: rgba(255, 255, 255, 0.9);
   }
 }
+/* ---------- 页签（Pivot）去白底（2026-12-10） ----------
+   Fluent 默认给选中项一块实心白底，压在壁纸/玻璃面板上像贴上去的纸片。
+   改成：全部透明，选中项只留一层很淡的白 + 顶部圆角，靠蓝色下划线区分。 */
+.ms-Pivot-link,
+.ms-Pivot-link:hover,
+.ms-Pivot-link:active {
+  background: transparent !important;
+}
+
+.ms-Pivot-link.is-selected {
+  background: rgba(255, 255, 255, 0.55) !important;
+  border-radius: 8px 8px 0 0;
+}
+
+@media (min-width: 900px) {
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .ms-Pivot-link.is-selected {
+      background: rgba(255, 255, 255, 0.35) !important;
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+    }
+  }
+}
