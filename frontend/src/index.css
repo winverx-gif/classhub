@@ -71,7 +71,7 @@ body {
    质感来源三层：半透明渐变 + 顶部高光内描边 + 背景虚化。
    只靠背景虚化看不出来（背景本身就是平滑渐变），所以加了斜向渐变和一层"玻璃高光"。 */
 .glass-card {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.72) 100%);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.42) 100%);
   border: 1px solid rgba(255, 255, 255, 0.85);
   border-radius: var(--radius-card);
   box-shadow:
@@ -88,9 +88,9 @@ body {
 @media (min-width: 900px) {
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .glass-card {
-      background: linear-gradient(135deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.54) 100%);
-      -webkit-backdrop-filter: blur(22px) saturate(180%);
-      backdrop-filter: blur(22px) saturate(180%);
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.38) 100%);
+      -webkit-backdrop-filter: blur(14px) saturate(180%);
+      backdrop-filter: blur(14px) saturate(180%);
     }
 
     .glass-shell {
@@ -502,17 +502,19 @@ body {
   margin: 14px 16px 16px;
   padding: 20px 22px 26px;
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  box-shadow: 0 12px 34px rgba(15, 34, 54, 0.06);
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow:
+    0 12px 34px rgba(15, 34, 54, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 @media (min-width: 900px) {
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .content-surface {
-      background: rgba(255, 255, 255, 0.72);
-      -webkit-backdrop-filter: blur(12px) saturate(140%);
-      backdrop-filter: blur(12px) saturate(140%);
+      background: rgba(255, 255, 255, 0.52);
+      -webkit-backdrop-filter: blur(18px) saturate(150%);
+      backdrop-filter: blur(18px) saturate(150%);
     }
   }
 }
@@ -522,7 +524,11 @@ body {
     margin: 8px;
     padding: 14px 12px 18px;
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.9);
+    background: rgba(255, 255, 255, 0.86);
+  }
+
+  .glass-card {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.74) 100%);
   }
 }
 /* ---------- 页签（Pivot）去白底（2026-12-10） ----------
