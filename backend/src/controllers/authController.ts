@@ -26,6 +26,12 @@ export const me = asyncHandler(async (req: Request, res: Response) => {
   return ok(res, user);
 });
 
+/** 2026-12-25：沿用当前凭证再续 7 天（按活动自动续期；不会改登录版本号） */
+export const refresh = asyncHandler(async (req: Request, res: Response) => {
+  const result = await authService.refreshSession(currentUser(req).id);
+  return ok(res, result, '登录状态已续期');
+});
+
 /** 学生自己改昵称(ID) / 头像 */
 export const updateProfile = asyncHandler(async (req: Request, res: Response) => {
   const user = await authService.updateProfile(currentUser(req).id, req.body);

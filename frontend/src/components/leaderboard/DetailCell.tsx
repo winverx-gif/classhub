@@ -22,7 +22,7 @@ interface Props {
 
 /** 没权限时的统一文案 + 悬停提示（规则写死在提示里，同学一看就知道找谁） */
 const DENIED_TEXT = '不可见';
-const DENIED_TITLE = '加减分明细只有本人、本组同学、小组长、积分员和班主任能看（要看别组请找班主任）';
+const DENIED_TITLE = '加减分明细只有本人、本组同学、小组长、积分员和班主任能看（要看别组请找站长/班主任）';
 
 const DetailCell = ({ allowed, onClick, title, compact }: Props) => {
   if (allowed) {

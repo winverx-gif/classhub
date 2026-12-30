@@ -24,6 +24,8 @@ let reconcileTimer = null
 let playerFade = null
 let duck = null
 let pauseGuardUntil = 0
+let programmaticPause = false
+let breakResumePending = false
 
 const fade = {
   phase: 'idle', // idle | fade | handoff | switch
@@ -283,7 +285,6 @@ const beginEndFade = (ap, nextIndex, durationMs) => {
 
   const startVolume = main.volume
   const target = userTargetVolume(ap)
-  // 与旧实现相同的 easeInOutQuad 曲线，听感不变
   animate(durationMs, (progress) => {
     const eased = progress < 0.5
       ? 2 * progress * progress
@@ -389,6 +390,10 @@ const onPause = () => {
 
 const onPlay = () => {
   userPaused = false
+  if (breakResumePending) {
+    breakResumePending = false
+    if (!isProgramControlling()) restoreVolume(player)
+  }
 }
 
 const onListSwitch = () => {
@@ -403,7 +408,6 @@ const interceptTrigger = (ap) => {
   ap._mikuCrossfadeTrigger = original
   ap.events.trigger = (event, data) => {
     if (event === 'ended' && !isIdle()) {
-      // 结尾淡化的交接由过渡自己完成；切歌途中歌曲结束则直接交给切换
       if (fade.phase === 'fade') handoff(ap)
       return
     }
@@ -460,15 +464,21 @@ const playIfPaused = (ap) => {
   } catch (e) { }
 }
 
+const pauseForBreak = (ap) => {
+  programmaticPause = true
+  try { ap.pause() } catch {} finally { programmaticPause = false }
+}
+
 const fadeMusicOut = (ap, durationInSec = 2, options = {}) => {
   if (!ap || ap.audio.paused) return
+  breakResumePending = true
   settle({ apply: true })
   cancelDuck()
   stopPlayerFade()
   const startVolume = ap.audio.volume
   if (options.immediate || !shouldAnimate()) {
     setVolume(ap, 0)
-    try { ap.pause() } catch (e) { }
+    pauseForBreak(ap)
     return
   }
   const total = Math.max(120, durationInSec * 1000)
@@ -479,12 +489,14 @@ const fadeMusicOut = (ap, durationInSec = 2, options = {}) => {
     setVolume(ap, startVolume * (1 - progress))
     if (progress < 1) return
     stopPlayerFade()
-    try { ap.pause() } catch (e) { }
+    pauseForBreak(ap)
   }, 50)
 }
 
 const fadeMusicIn = (ap, targetVol = null, durationInSec = 2, options = {}) => {
   if (!ap) return
+  if (options.resumeFromBreak && !breakResumePending) return
+  breakResumePending = false
   stopPlayerFade()
   const target = targetVol !== null ? clampVolume(targetVol) : userTargetVolume(ap)
   const remaining = ap.audio.duration - ap.audio.currentTime
@@ -542,6 +554,19 @@ const setupCrossfade = (ap, onSync) => {
   interceptTrigger(ap)
   interceptSetAudio(ap)
   interceptVolume(ap)
+  // APlayer 已处于暂停态时调用 ap.pause() 不会再次触发 pause 事件，需直接拦截方法调用。
+  if (!ap._mikuBreakPause) {
+    const originalPause = ap.pause.bind(ap)
+    ap._mikuBreakPause = originalPause
+    ap.pause = (...args) => {
+      if (!programmaticPause) {
+        breakResumePending = false
+        stopPlayerFade()
+        restoreVolume(ap)
+      }
+      return originalPause(...args)
+    }
+  }
   rememberVolume(ap.audio?.volume)
   userPaused = !!ap.audio?.paused
   ap.on('timeupdate', onTimeupdate)
@@ -562,6 +587,11 @@ const cleanup = (ap, onSync) => {
     reconcileTimer = null
   }
   restoreTrigger(ap)
+  breakResumePending = false
+  if (ap?._mikuBreakPause) {
+    ap.pause = ap._mikuBreakPause
+    ap._mikuBreakPause = null
+  }
   if (ap) restoreVolume(ap)
   player = null
   syncSession = null

@@ -221,7 +221,7 @@ const RollCall = () => {
   if (!allowed) {
     return (
       <MessageBar messageBarType={MessageBarType.warning} isMultiline>
-        你没有「随机点名」权限。这个功能默认只给超级管理员（服主 / 班主任）使用，
+        你没有「随机点名」权限。这个功能默认只给超级管理员（站长 / 班主任）使用，
         需要的话请班主任在「教师管理 / 学生管理 → 改资料 → 权限」里勾上「随机点名」。
       </MessageBar>
     );

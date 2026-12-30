@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import * as scoreService from '../services/scoreService';
+import * as awardService from '../services/awardService';
 import { asyncHandler, ok } from '../utils/http';
 import { currentUserOrThrow } from '../middleware/roleGuard';
 import { TeacherSubject } from '@prisma/client';
@@ -59,6 +60,11 @@ export const leaderboard = asyncHandler(async (req: Request, res: Response) => {
 
 export const groupLeaderboard = asyncHandler(async (_req: Request, res: Response) =>
   ok(res, await scoreService.getGroupLeaderboard()),
+);
+
+/** 2026-12-16 深夜：标兵 / 之星评选（当前实时 + 上一次结算存档） */
+export const awards = asyncHandler(async (_req: Request, res: Response) =>
+  ok(res, await awardService.getAwardsOverview()),
 );
 
 export const userDetail = asyncHandler(async (req: Request, res: Response) => {

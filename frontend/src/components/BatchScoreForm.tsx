@@ -26,8 +26,8 @@ import { getErrorMessage } from '../services/api';
 import { useNotification } from '../hooks/useNotification';
 import TeacherSelector from './TeacherSelector';
 import LoadingSpinner from './LoadingSpinner';
-import { SUBJECT_OPTIONS } from '../utils/constants';
-import type { TeacherSubject } from '../types';
+import { SCORE_ASPECTS, SUBJECT_OPTIONS, scoreAspectLabel } from '../utils/constants';
+import type { ScoreAspect, TeacherSubject } from '../types';
 
 interface Student {
   id: number;
@@ -80,6 +80,8 @@ const BatchScoreForm = ({ isOpen, onDismiss, onSubmitted }: Props) => {
   const [picked, setPicked] = useState<number[]>([]);
   const [keyword, setKeyword] = useState('');
   const [subject, setSubject] = useState<TeacherSubject | null>(readSavedSubject);
+  /** 2026-12-16：这条积分计入周汇总表的哪个方面 */
+  const [aspect, setAspect] = useState<ScoreAspect | null>(null);
   const [reason, setReason] = useState('');
   const [quickReasons, setQuickReasons] = useState<string[]>([]);
   const [reasons, setReasons] = useState<ScoreReason[]>([]);
@@ -113,6 +115,7 @@ const BatchScoreForm = ({ isOpen, onDismiss, onSubmitted }: Props) => {
     setError(null);
     setPicked([]);
     setReason('');
+    setAspect(null);
     // 科目不清空：保留上次选的（读不到就空着）
     setSubject(readSavedSubject());
     setValue(1);
@@ -146,6 +149,23 @@ const BatchScoreForm = ({ isOpen, onDismiss, onSubmitted }: Props) => {
 
   const pickAllVisible = () => setPicked(Array.from(new Set([...picked, ...visible.map((s) => s.id)])));
   const clearAll = () => setPicked([]);
+
+  /** 点常用事由：填事由，同时把它的方面 / 默认分值带进来（没填默认分就保留当前分值） */
+  const pickReason = (text: string, pickedAspect: ScoreAspect, pickedValue?: number | null) => {
+    setReason(text);
+    setAspect(pickedAspect === 'other' ? null : pickedAspect);
+    if (pickedValue != null) setValue(Math.abs(pickedValue));
+  };
+
+  /** 自己打字时，如果刚好打成一个常用事由，也自动带方面和默认分 */
+  const changeReason = (text: string) => {
+    setReason(text);
+    const found = reasons.find((item) => item.text === text.trim());
+    if (found) {
+      setAspect((found.aspect ?? 'other') === 'other' ? null : found.aspect);
+      if (found.value != null) setValue(Math.abs(found.value));
+    }
+  };
   // 已勾选、但不在当前「查看的小组 / 关键词」名单里的人（切小组后提示用）
   const pickedOutsideVisible = picked.filter((id) => !visible.some((s) => s.id === id)).length;
 
@@ -163,6 +183,10 @@ const BatchScoreForm = ({ isOpen, onDismiss, onSubmitted }: Props) => {
       setError('填一下事由（也可以在下面点常用事由）');
       return;
     }
+    if (!aspect) {
+      setError('请选择这批积分属于哪个方面（纪律 / 卫生 / 课堂 / 学业 / 活动）');
+      return;
+    }
     // 2026-10-16：积极事由只能加分、消极事由只能扣分（手写的、不在清单里的事由不拦）
     const conflict = scoreReasonService.reasonSignConflict(reasons, text, sign);
     if (conflict) {
@@ -178,9 +202,10 @@ const BatchScoreForm = ({ isOpen, onDismiss, onSubmitted }: Props) => {
         value: Math.abs(value) * sign,
         subject,
         reason: text,
+        aspect,
       });
       pushToast(
-        `已给 ${result.count} 位同学各 ${sign > 0 ? '+' : '-'}${Math.abs(value)} 分（${result.subjectLabel}·${text}）`,
+        `已给 ${result.count} 位同学各 ${sign > 0 ? '+' : '-'}${Math.abs(value)} 分（${result.subjectLabel}·${scoreAspectLabel(aspect)}·${text}）`,
         'success',
       );
       onSubmitted?.();
@@ -225,20 +250,31 @@ const BatchScoreForm = ({ isOpen, onDismiss, onSubmitted }: Props) => {
           required
         />
 
+        {/* 2026-12-16：周汇总表的列。常用事由自带方面；手写的事由要在这里选一下。 */}
+        <Dropdown
+          label="方面（计入周汇总表的哪一列）"
+          required
+          placeholder="请选择：纪律 / 卫生 / 课堂 / 学业 / 活动"
+          options={SCORE_ASPECTS.map((item) => ({ key: item.key, text: item.label }))}
+          selectedKey={aspect}
+          onChange={(_e, option) => setAspect((option?.key as ScoreAspect) ?? null)}
+        />
+
         <TextField
           label="加减分原因（同一条会发给所有人）"
           required
           multiline
           rows={2}
           value={reason}
-          onChange={(_e, text) => setReason(text ?? '')}
+          onChange={(_e, text) => changeReason(text ?? '')}
           placeholder="例如：课堂积极发言"
         />
         <QuickReasonButtons
           reasons={reasons}
-          onPick={setReason}
+          onPick={pickReason}
           onChanged={loadReasons}
           currentText={reason}
+          currentAspect={aspect}
           canManage={hasCap('score:manage')}
         />
 

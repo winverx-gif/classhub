@@ -10,6 +10,7 @@ import {
   Text,
 } from '@fluentui/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import * as scoreService from '../services/scoreService';
 import * as groupService from '../services/groupService';
 import { alertDialog, confirmDialog } from '../utils/confirmDialog';
@@ -19,12 +20,15 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import PageHeader from '../components/PageHeader';
 import StudentRankingTab from '../components/leaderboard/StudentRankingTab';
 import GroupRankingTab from '../components/leaderboard/GroupRankingTab';
+import GroupSummaryTab from '../components/leaderboard/GroupSummaryTab';
+import AwardTab from '../components/leaderboard/AwardTab';
 import ArchiveTab from '../components/leaderboard/ArchiveTab';
 import DetailDialog from '../components/leaderboard/DetailDialog';
 import GroupDetailDialog from '../components/leaderboard/GroupDetailDialog';
 import { useAuth } from '../hooks/useAuth';
 import { useRealtimeVersion } from '../hooks/useNotification';
 import type {
+  AwardsOverview,
   Group,
   GroupLeaderboardRow,
   GroupScoreDetail,
@@ -40,19 +44,30 @@ import type {
  * 现在页面只负责**取数、状态和页签切换**，三块界面各拆成一个组件：
  *   · components/leaderboard/StudentRankingTab —— 学生排行榜
  *   · components/leaderboard/GroupRankingTab  —— 小组排行榜
+ *   · components/leaderboard/GroupSummaryTab  —— 周汇总表（2026-12-16）
+ *   · components/leaderboard/AwardTab         —— 标兵 / 之星评选（2026-12-16 深夜）
  *   · components/leaderboard/ArchiveTab       —— 历史存档（里面还套着小组 / 学生两个子榜）
  *   · components/leaderboard/DetailDialog     —— 「看明细」弹窗
  *   · components/leaderboard/ScoreBar         —— 积分区间条
  * 行为、文案、名次口径都没动。
  */
+const LEADERBOARD_TAB_KEYS = ['students', 'groups', 'summary', 'awards', 'archive'] as const;
+
 const Leaderboard = () => {
   const { user, isSuperAdmin, hasCap } = useAuth();
   const version = useRealtimeVersion();
+  /** 2026-12-25：支持直接打开某个页签，供教室平板开机脚本用：?tab=summary&present=1 */
+  const [searchParams] = useSearchParams();
+  const tabFromUrl = searchParams.get('tab');
+  const autoPresentSummary = searchParams.get('present') === '1';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
   const [groupRows, setGroupRows] = useState<GroupLeaderboardRow[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
+  /** 2026-12-16 深夜：标兵 / 之星（当前实时 + 上一轮存档）；失败不影响其它榜单 */
+  const [awards, setAwards] = useState<AwardsOverview | null>(null);
+  const [awardsError, setAwardsError] = useState<string | null>(null);
   // 2026-09：排行榜对全员开放，默认就是「全班」，每个人都能看到全班所有同学的排名
   const [groupId, setGroupId] = useState<number | null>(null);
   const [archives, setArchives] = useState<WeeklyArchive[]>([]);
@@ -61,7 +76,11 @@ const Leaderboard = () => {
   const [keyword, setKeyword] = useState('');
   /** 2026-09-29（站长第 4 条）：小组榜支持搜索（按组名 / 人数） */
   const [groupKeyword, setGroupKeyword] = useState('');
-  const [tabKey, setTabKey] = useState('students');
+  const [tabKey, setTabKey] = useState(() =>
+    LEADERBOARD_TAB_KEYS.includes(tabFromUrl as (typeof LEADERBOARD_TAB_KEYS)[number])
+      ? (tabFromUrl as string)
+      : 'students',
+  );
 
   // 明细：只看得到自己的 + 本组同学的；积分员 / 反馈处理 / 超管能看全班
   const canSeeAllDetails = isSuperAdmin || hasCap('score:manage') || hasCap('feedback:manage');
@@ -123,14 +142,26 @@ const Leaderboard = () => {
     try {
       setError(null);
       // 2026-09-23 性能：历史存档不再跟主榜单一起拉（以前每次都把 12 份完整快照拉回来）
-      const [leaderboard, groupLeaderboard, groupList] = await Promise.all([
+      // 2026-12-16 深夜：评优数据单独兜错，接口挂了也不影响学生 / 小组 / 周汇总表
+      const awardsPromise = scoreService
+        .fetchAwards()
+        .then((data) => ({ ok: true as const, data }))
+        .catch((err) => ({ ok: false as const, error: getErrorMessage(err) }));
+      const [leaderboard, groupLeaderboard, groupList, awardsResult] = await Promise.all([
         scoreService.fetchLeaderboard(groupId ? { groupId } : {}),
         scoreService.fetchGroupLeaderboard(),
         groupService.fetchGroups(),
+        awardsPromise,
       ]);
       setRows(leaderboard);
       setGroupRows(groupLeaderboard);
       setGroups(groupList);
+      if (awardsResult.ok) {
+        setAwards(awardsResult.data);
+        setAwardsError(null);
+      } else {
+        setAwardsError(awardsResult.error);
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -274,6 +305,29 @@ const Leaderboard = () => {
           />
         </PivotItem>
 
+        {/* 2026-12-16：照着后黑板做的「周汇总表」（仅本周均分是平均分，其余列是原始总分） */}
+        <PivotItem itemKey="summary" headerText="周汇总表">
+          <GroupSummaryTab
+            groupRows={groupRows}
+            userGroupId={user?.groupId}
+            autoPresent={autoPresentSummary}
+          />
+        </PivotItem>
+
+        {/* 2026-12-17 凌晨：每周结算时定格评选的「标兵 / 之星」。
+            接口首次加载失败（例如后端还没重启）时先不显示页签，避免线上出现坏页签；
+            成功加载过一次后，偶发刷新失败仍保留上一次数据。 */}
+        {awards && (
+          <PivotItem itemKey="awards" headerText="标兵·之星">
+            <AwardTab
+              overview={awards}
+              error={awardsError}
+              userGroupId={user?.groupId}
+              userId={user?.id}
+            />
+          </PivotItem>
+        )}
+
         <PivotItem itemKey="archive" headerText="历史存档">
           <ArchiveTab
           onOpenGroupDetail={(gid, gname, range) => void loadGroupDetail(gid, gname, range)}
@@ -285,6 +339,7 @@ const Leaderboard = () => {
             groups={groups}
             rows={rows}
             userId={user?.id}
+            userGroupId={user?.groupId}
             canInspectDetail={canInspectDetail}
             canInspectGroup={canInspectGroup}
             onOpenDetail={openDetail}

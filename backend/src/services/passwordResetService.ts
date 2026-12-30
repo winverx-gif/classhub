@@ -13,12 +13,12 @@ import { kickUserSockets } from '../socket';
  * 邮箱验证码「找回密码 / 绑定邮箱」（可选功能）
  *
  * 设计要点：
- *   · 绑定邮箱完全是自愿的：不绑也能用，忘了密码就找班主任重置（学生管理 → 重置密码）。
+ *   · 绑定邮箱完全是自愿的：不绑也能用，忘了密码就找站长/班主任重置（学生管理 → 重置密码）。
  *   · 绑了邮箱的话，忘记密码可以自己在登录页点「忘记密码」，收一封验证码邮件，
  *     输入验证码 + 新密码（输两遍）就能改掉密码，不用麻烦老师。
  *   · 新密码一律要求输入两遍，前后端都校验（前端提示 + 后端兜底）。
  *   · 没配 SMTP（backend/.env 里没有 SMTP_*）时，这些接口会明确地告诉用户「功能没开」，
- *     前端也会自动把「忘记密码」入口的提示改成「找班主任」。
+ *     前端也会自动把「忘记密码」入口的提示改成「找站长/班主任」。
  */
 
 const SALT_ROUNDS = 10;
@@ -31,7 +31,7 @@ const ensureMailReady = (): void => {
   if (!isMailConfigured()) {
     throw new ApiError(
       503,
-      '班主任还没有配置发信邮箱，这个功能暂时用不了。忘了密码的话，直接找班主任在「学生管理 → 重置密码」帮你重置',
+      '班主任还没有配置发信邮箱，这个功能暂时用不了。忘了密码的话，直接找站长/班主任在「学生管理 → 重置密码」帮你重置',
     );
   }
 };
@@ -58,7 +58,7 @@ const mailBody = (code: string, purpose: emailCode.CodePurpose): { subject: stri
       ? '你（或有人用你的邮箱）在 ClassHub · 示例班级 班级系统申请了重置密码。'
       : purpose === 'bind'
         ? '你正在 ClassHub · 示例班级 班级系统里把这个邮箱绑定到自己的账号上。'
-        : '你正在 ClassHub · 示例班级 班级系统里解除这个邮箱的绑定（解绑后忘了密码就只能找班主任了）。';
+        : '你正在 ClassHub · 示例班级 班级系统里解除这个邮箱的绑定（解绑后忘了密码就只能找站长/班主任了）。';
 
   return {
     subject,
@@ -87,7 +87,7 @@ const sendCode = async (input: {
   } catch (err) {
     await emailCode.clearPendingCodes(input.email, input.purpose);
     const reason = err instanceof Error ? err.message : String(err);
-    throw new ApiError(503, `验证码没能发出去：${reason}。可以过一会儿再试，或找班主任重置密码`);
+    throw new ApiError(503, `验证码没能发出去：${reason}。可以过一会儿再试，或找站长/班主任重置密码`);
   }
   return code;
 };
@@ -104,7 +104,7 @@ export const requestPasswordResetCode = async (email: string, ipKey?: string) =>
   const user = await prisma.user.findFirst({ where: { email: normalized } });
   if (!user) {
     throw ApiError.notFound(
-      '这个邮箱还没有绑定过账号。可以核对一下邮箱有没有写错，或者找班主任重置密码',
+      '这个邮箱还没有绑定过账号。可以核对一下邮箱有没有写错，或者找站长/班主任重置密码',
     );
   }
 
@@ -114,7 +114,7 @@ export const requestPasswordResetCode = async (email: string, ipKey?: string) =>
   if (resetsToday >= emailCode.MAX_RESETS_PER_DAY) {
     throw new ApiError(
       429,
-      `这个账号 24 小时内已经重置密码 ${emailCode.MAX_RESETS_PER_DAY} 次了（额度用完了），请明天再试；急着登录就找班主任帮你重置`,
+      `这个账号 24 小时内已经重置密码 ${emailCode.MAX_RESETS_PER_DAY} 次了（额度用完了），请明天再试；急着登录就找站长/班主任帮你重置`,
     );
   }
 
@@ -185,7 +185,7 @@ export const resetPasswordWithCode = async (input: {
 
   await createNotification(
     userId,
-    '你的密码刚刚用邮箱验证码重置了。如果不是你本人操作，请马上找班主任。',
+    '你的密码刚刚用邮箱验证码重置了。如果不是你本人操作，请马上找站长/班主任。',
     { type: 'important' },
   );
 
@@ -292,7 +292,7 @@ export const unbindEmail = async (userId: number, code: string) => {
   await emailCode.clearPendingCodes(email, 'unbind');
   await createNotification(
     userId,
-    `已解除邮箱绑定（${email}）。以后忘了密码，请找班主任重置。`,
+    `已解除邮箱绑定（${email}）。以后忘了密码，请找站长/班主任重置。`,
     { type: 'important' },
   );
 

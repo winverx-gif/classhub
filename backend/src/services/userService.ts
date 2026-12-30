@@ -32,7 +32,7 @@ export const assertAccountAccess = (
 ) => {
   if (isTargetTeacher) {
     if (!(requester?.roles ?? []).includes(UserRole.SUPER_ADMIN)) {
-      throw ApiError.forbidden('老师账号只有超级管理员（服主 / 班主任）能管理');
+      throw ApiError.forbidden('老师账号只有超级管理员（站长 / 班主任）能管理');
     }
     return;
   }

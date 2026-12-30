@@ -25,6 +25,7 @@ import LoadingSpinner from '../LoadingSpinner';
 import { formatDate, formatScore, scoreColor } from '../../utils/format';
 import * as scoreService from '../../services/scoreService';
 import { getErrorMessage } from '../../services/api';
+import { AwardSnapshotView } from './AwardTab';
 import type { Group, LeaderboardRow, WeeklyArchive } from '../../types';
 
 interface OpenDetailOptions {
@@ -43,6 +44,8 @@ interface Props {
   /** 本周学生榜（给存档排行补学生头像） */
   rows: LeaderboardRow[];
   userId?: number;
+  /** 2026-12-25：历史评选里高亮「我的组」用 */
+  userGroupId?: number | null;
   canInspectDetail: (row: LeaderboardRow) => boolean;
   /** 能不能看某个小组的明细（本人组 / 小组长 / 积分员 / 反馈处理 / 超管） */
   canInspectGroup: (groupId: number) => boolean;
@@ -74,6 +77,7 @@ const ArchiveTab = ({
   groups,
   rows,
   userId,
+  userGroupId,
   canInspectDetail,
   canInspectGroup,
   onOpenDetail,
@@ -361,6 +365,8 @@ const ArchiveTab = ({
     [canInspectDetail, weekFromSnapshot, userId],
   );
 
+  /** 2026-12-25：该次结算定格的标兵 / 之星（老存档没有 awards 字段） */
+  const archiveAwards = archiveDetail?.snapshot?.awards ?? null;
   const archiveGroupPodiumRows = archiveGroupRows.filter((row) => row.rank > 0 && row.rank <= 3);
   const archiveStudentMatches = archiveStudents.filter((s) => matchStudentQuery(keyword, s));
   const archiveStudentPodiumRows =
@@ -531,6 +537,27 @@ const ArchiveTab = ({
                 </Stack>
               )}
             />
+            </Stack>
+          </PivotItem>
+          {/* 2026-12-25：历史评选从「标兵·之星」页签下方挪到这里，按存档周次回看 */}
+          <PivotItem headerText="标兵·之星" itemIcon="FavoriteStar">
+            <Stack tokens={{ childrenGap: 10 }}>
+              {archiveAwards ? (
+                <div className="glass-card award-section">
+                  <div className="award-section-subtitle">
+                    第 {archiveAwards.weekNumber} 周 · 这次结算定格的评选结果
+                  </div>
+                  <AwardSnapshotView
+                    snapshot={archiveAwards}
+                    userGroupId={userGroupId}
+                    userId={userId}
+                  />
+                </div>
+              ) : (
+                <Text styles={{ root: { color: '#605e5c' } }}>
+                  这一周的存档里没有评选结果（评选功能上线前的老存档没有这份数据）。
+                </Text>
+              )}
             </Stack>
           </PivotItem>
         </Pivot>

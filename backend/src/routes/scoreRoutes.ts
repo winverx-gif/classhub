@@ -18,6 +18,10 @@ const createScoreSchema = z.object({
     .refine((v) => Math.abs(v) <= 100, '单次分值请在 ±100 以内'),
   subject: z.nativeEnum(TeacherSubject, { errorMap: () => ({ message: '请选择科目（语文 / 数学……）' }) }),
   reason: z.string().min(1, '请填写加减分原因').max(200),
+  // 2026-12-16：方面（纪律/卫生/课堂/学业/活动）。不传仍可创建（旧页面缓存会走「按事由查默认方面」）
+  aspect: z
+    .enum(['discipline', 'hygiene', 'classroom', 'academic', 'activity', 'other'])
+    .optional(),
   groupId: z.number().int().positive().optional().nullable(),
 });
 
@@ -25,6 +29,8 @@ const createScoreSchema = z.object({
 router.get('/', requireAnyCapability(['score:manage', 'student:manage', 'feedback:manage']), scoreController.list);
 router.get('/leaderboard', scoreController.leaderboard);
 router.get('/leaderboard/groups', scoreController.groupLeaderboard);
+// 2026-12-16 深夜：标兵 / 之星评选（当前实时 + 上一次结算存档）
+router.get('/awards', scoreController.awards);
 router.get('/archive', scoreController.archives);
 router.get('/archive/:id', scoreController.archiveDetail);
 
@@ -62,6 +68,9 @@ router.post(
         .refine((v) => Math.abs(v) <= 100, '单次分值请在 ±100 以内'),
       subject: z.nativeEnum(TeacherSubject, { errorMap: () => ({ message: '请选择科目（语文 / 数学……）' }) }),
       reason: z.string().min(1, '请填写加减分原因').max(200),
+      aspect: z
+        .enum(['discipline', 'hygiene', 'classroom', 'academic', 'activity', 'other'])
+        .optional(),
     }),
   }),
   scoreController.batchCreate,

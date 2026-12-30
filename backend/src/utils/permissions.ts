@@ -139,12 +139,12 @@ export const CAPABILITY_INFO: Record<
   },
   'notification:clear': {
     label: '清空全部通知',
-    description: '一键清空班级所有人的通知记录（危险操作，一般只给服主 / 班主任）',
+    description: '一键清空班级所有人的通知记录（危险操作，一般只给站长 / 班主任）',
   },
   // —— 自习室（2026-11-27 新增）——
   'study:moderate': {
     label: '自习室管理',
-    description: '在自习室撤回 / 删除任何人的发言、禁言（封号）与解封；默认只给服主',
+    description: '在自习室撤回 / 删除任何人的发言、禁言（封号）与解封；默认只给站长',
   },
 };
 
@@ -187,7 +187,7 @@ const isValidCode = (item: string): boolean =>
  * 老师不可能被叫「积分员 / 课代表 / 小组长」，所以统一叫「XX管理员」。
  */
 export const TEACHER_ROLE_LABELS: Record<UserRole, string> = {
-  SUPER_ADMIN: '超级管理员（服主 / 班主任）',
+  SUPER_ADMIN: '超级管理员（站长 / 班主任）',
   ADMIN: '管理员（协助管理）',
   SCORER: '积分管理员',
   ANNOUNCER: '公告管理员',
@@ -207,7 +207,7 @@ export const TEACHER_ROLE_LABELS: Record<UserRole, string> = {
 
 /** 角色名称（给界面显示用） */
 export const ROLE_LABELS: Record<UserRole, string> = {
-  SUPER_ADMIN: '超级管理员（服主 / 班主任）',
+  SUPER_ADMIN: '超级管理员（站长 / 班主任）',
   ADMIN: '普通管理员（班长）',
   SCORER: '积分员',
   ANNOUNCER: '课代表（全部科目）',

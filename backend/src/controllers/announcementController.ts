@@ -33,11 +33,14 @@ export const update = asyncHandler(async (req: Request, res: Response) => {
     assertAnnouncementCapability(req.body.type, req.capabilities);
   }
   // 2026-09-24：落款跟着「最后编辑的人」走（以前改完还挂着创建者，看着像没人管）
+  // 2026-12-25：单独切换置顶（没有改标题 / 内容 / 类型）时不要改落款，
+  // 否则别人点一下「置顶」就会把作者换成自己。
+  const changesBody = Boolean(req.body?.title || req.body?.content || req.body?.type);
   return ok(
     res,
     await announcementService.updateAnnouncement(id, {
       ...req.body,
-      authorId: currentUserOrThrow(req).id,
+      ...(changesBody ? { authorId: currentUserOrThrow(req).id } : {}),
     }),
     '公告已更新',
   );

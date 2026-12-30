@@ -1,9 +1,11 @@
 import { request } from './api';
 import type {
+  AwardsOverview,
   GroupLeaderboardRow,
   GroupScoreDetail,
   LeaderboardRow,
   Paginated,
+  ScoreAspect,
   ScoreRecord,
   SettlementSettings,
   TeacherSubject,
@@ -36,6 +38,7 @@ export const createScore = (data: {
   value: number;
   subject: TeacherSubject;
   reason: string;
+  aspect: ScoreAspect;
 }) => request<ScoreRecord>({ url: '/scores', method: 'POST', data });
 
 /** 批量加减分：一次给多位同学记同一条事由 / 同一个分值 */
@@ -44,6 +47,7 @@ export const createScoresBatch = (data: {
   value: number;
   subject: TeacherSubject;
   reason: string;
+  aspect: ScoreAspect;
 }) =>
   request<{
     count: number;
@@ -60,6 +64,10 @@ export const fetchLeaderboard = (params: { groupId?: number; limit?: number } = 
 
 export const fetchGroupLeaderboard = () =>
   request<GroupLeaderboardRow[]>({ url: '/scores/leaderboard/groups', method: 'GET' });
+
+/** 2026-12-16 深夜：标兵 / 之星评选（当前实时 + 上一轮存档） */
+export const fetchAwards = () =>
+  request<AwardsOverview>({ url: '/scores/awards', method: 'GET' });
 
 export const fetchUserScores = (
   userId: number,

@@ -48,7 +48,7 @@ const App = () => {
       <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
-      {/* 忘记密码：邮箱验证码自助重置（没配发信邮箱时页面会提示找班主任） */}
+      {/* 忘记密码：邮箱验证码自助重置（没配发信邮箱时页面会提示找站长/班主任） */}
       <Route path="/forgot" element={<ForgotPassword />} />
 
       <Route element={<ProtectedRoute />}>

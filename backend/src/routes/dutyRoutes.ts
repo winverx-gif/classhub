@@ -45,7 +45,12 @@ router.put(
 router.post(
   '/apply',
   requireCapability('duty:manage'),
-  validate({ body: z.object({ groupId: z.number().int().positive() }) }),
+  validate({
+    body: z.object({
+      groupId: z.number().int().positive(),
+      startDate: z.union([z.string(), z.date()]).optional(),
+    }),
+  }),
   dutyController.applyCurrent,
 );
 
@@ -63,7 +68,12 @@ router.delete(
 );
 
 // 撤销本次轮换：回到上一个值日小组（2026-09-23 新增）
-router.post('/rotation/undo', requireCapability('duty:manage'), dutyController.undo);
+router.post(
+  '/rotation/undo',
+  requireCapability('duty:manage'),
+  validate({ body: z.object({ startDate: z.union([z.string(), z.date()]).optional() }).optional() }),
+  dutyController.undo,
+);
 
 router.delete('/:id', requireCapability('duty:manage'), dutyController.remove);
 

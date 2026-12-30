@@ -67,6 +67,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setUser(null);
   }, []);
 
+  /** 改密码 / 续期后：把服务端新发的凭证存下来并立刻重连实时连接 */
+  const applyToken = useCallback((next: string) => {
+    setToken(next);
+    setTokenState(next);
+    refreshSocketToken(next);
+  }, []);
+
   const refresh = useCallback(async () => {
     if (!getToken()) {
       setUser(null);
@@ -76,17 +83,55 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       const me = await authService.fetchMe();
       setUser(me);
+      // 2026-12-25：每次打开 / 刷新页面也续一次登录有效期（失败不影响本次已恢复的登录态；
+      // 真的过期时 api 拦截器会处理 401）
+      try {
+        const renewed = await authService.refreshSession();
+        applyToken(renewed.token);
+      } catch {
+        /* 网络抖动先不退出；下一次请求或续期再处理 */
+      }
     } catch {
       logout();
     } finally {
       setLoading(false);
     }
-  }, [logout]);
+  }, [logout, applyToken]);
 
   // 首次进入 / 刷新页面时恢复登录态
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  /**
+   * 2026-12-25：按活动自动续期。
+   * 页面保持打开且可见时每 6 小时续一次；从别的标签切回来也会续（1 小时内不重复请求）。
+   * 关闭页面满 7 天不活跃，原 token 自然过期，需要重新登录。
+   */
+  useEffect(() => {
+    if (!token) return undefined;
+    let lastAttemptAt = Date.now();
+    const maybeExtend = async () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastAttemptAt < 60 * 60 * 1000) return;
+      lastAttemptAt = Date.now();
+      try {
+        const renewed = await authService.refreshSession();
+        applyToken(renewed.token);
+      } catch {
+        /* 401 时由 api 拦截器清 token / 跳登录；网络问题下次再试 */
+      }
+    };
+    const timer = window.setInterval(() => void maybeExtend(), 6 * 60 * 60 * 1000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void maybeExtend();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [token, applyToken]);
 
   const login = useCallback(async (identifier: string, password: string) => {
     const result = await authService.login(identifier, password);
@@ -96,13 +141,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // 换新凭证后立刻用它重连实时连接（上一条连接用的是旧凭证）
     refreshSocketToken(result.token);
     return { user: result.user, loginNotice: result.loginNotice ?? null };
-  }, []);
-
-  /** 改密码后：服务端会把旧凭证作废、给本机换一张新的，这里把它存下来并立刻重连实时连接 */
-  const applyToken = useCallback((next: string) => {
-    setToken(next);
-    setTokenState(next);
-    refreshSocketToken(next);
   }, []);
 
   const register = useCallback(

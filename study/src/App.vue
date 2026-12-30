@@ -48,9 +48,11 @@ import 'aplayer/dist/APlayer.min.css'
 import { preloadVideos } from './utils/cache.js'
 import { ASSET_BASE } from './data/assetBase.js'
 import { setAPlayerInstance, setHoveringUI, isHoveringUI } from './utils/eventBus.js'
+import { isListSwitchSuppressed, installAPlayerErrorGuard } from './utils/aplayerReset.js'
 import { useMusic } from './composables/useMusic.js'
 import { useCrossfade } from './composables/useCrossfade.js'
 import { getVideoIndex, saveVideoIndex, getMusicIndex, saveMusicIndex } from './utils/userSettings.js'
+import { installPlaylistSearch } from './utils/playlistSearch.js'
 import PomodoroTimer from './components/PomodoroTimer.vue'
 
 const APLAYER_SETTINGS_KEY = 'aplayer_settings'
@@ -207,7 +209,7 @@ const switchVideo = () => {
 
 const aplayer = ref(null)
 const aplayerInitialized = ref(false)
-const { songs, loadSongs, loading } = useMusic()
+const { songs, loadSongs, loading, invalidateActiveImportSession } = useMusic()
 const { setupCrossfade, cleanup: cleanupCrossfade } = useCrossfade()
 
 const audioErrorToast = ref('')
@@ -352,7 +354,6 @@ const onVideoStalled = (slotIndex) => {
   }, 5000)
 }
 
-// 监听显示/隐藏状态变化
 watch(showControls, (newValue) => {
   if (aplayer.value && aplayerInitialized.value) {
     const playerElement = document.getElementById('aplayer')
@@ -375,7 +376,6 @@ onMounted(() => {
   const preloadAllVideos = async () => {
     try {
       await preloadVideos(videos.filter(u => u !== videoSlots.value[0].src))
-      console.log('所有视频预加载完成')
     } catch (error) {
       console.error('视频预加载失败:', error)
     }
@@ -414,14 +414,17 @@ onMounted(() => {
       width: '300px'
     })
 
+    // 2026-12-16：在 APlayer 的播放列表顶部加一个「歌单内搜索」输入框
+    installPlaylistSearch(aplayer.value)
+
     aplayer.value.on('listswitch', (e) => {
+      if (isListSwitchSuppressed(aplayer.value)) return
       saveMusicIndex(e.index)
       syncMediaSession(true)
     })
-    aplayer.value.on('error', () => {
-      const ap = aplayer.value
-      if (!ap) return
-      showAudioErrorToast('当前歌曲加载失败，正在尝试下一首…')
+    installAPlayerErrorGuard(aplayer.value, {
+      onErrorToast: showAudioErrorToast,
+      onCircuitBreak: invalidateActiveImportSession,
     })
     aplayer.value.on('noticeshow', () => {
       const noticeEl = document.querySelector('#aplayer .aplayer-notice')
@@ -470,7 +473,6 @@ onMounted(() => {
       }, 50)
     }
     
-    // 设置播放器样式（opacity 等 loadSongs 完成后再显示，避免空壳）
     const playerElement = document.getElementById('aplayer')
     if (playerElement) {
       playerElement.style.transition = 'opacity 0.3s ease'
@@ -492,17 +494,22 @@ onMounted(() => {
     setupCrossfade(aplayer.value, () => syncMediaSession(true))
     syncMediaSession(true)
 
-    loadSongs().then(() => {
+    const revealPlayer = () => {
+      if (playerElement) playerElement.style.opacity = '1'
+    }
+    const revealTimer = setTimeout(revealPlayer, 1200)
+
+    loadSongs().then((loaded) => {
+      clearTimeout(revealTimer)
       if (!aplayer.value) return
-      if (songs.value.length > 0) {
+      if (loaded === true && aplayer.value.list.audios.length === 0 && songs.value.length > 0) {
         aplayer.value.list.add(songs.value)
         if (savedMusicIndex > 0 && savedMusicIndex < songs.value.length) {
           aplayer.value.list.switch(savedMusicIndex)
         }
         syncMediaSession(true)
       }
-      // 歌单加载完成（含失败/空）后再显示 APlayer，避免空壳
-      if (playerElement) playerElement.style.opacity = '1'
+      revealPlayer()
     })
 
     if (!savedSettings.lrcShow) {
@@ -889,6 +896,64 @@ onUnmounted(() => {
 #aplayer.lrc-only .aplayer-lrc {
   opacity: 1 !important;
   transition: opacity 0.3s ease;
+}
+
+/* 2026-12-16：歌单搜索栏（插在 APlayer 播放列表顶部，由 utils/playlistSearch.js 注入） */
+.miku-playlist-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  background: #fff;
+  border-bottom: 1px solid #e9e9e9;
+  cursor: default;
+}
+
+.miku-playlist-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+  background: #f7f7f7;
+  color: #333;
+  font-size: 12px;
+  outline: none;
+}
+
+.miku-playlist-search-input:focus {
+  border-color: #2980b9;
+  background: #fff;
+}
+
+.miku-playlist-search-input::placeholder {
+  color: #aaa;
+}
+
+.miku-playlist-search-count {
+  flex-shrink: 0;
+  color: #999;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.miku-playlist-search-clear {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: #999;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: none;
+}
+
+.miku-playlist-search-clear:hover {
+  color: #666;
 }
 
 </style>

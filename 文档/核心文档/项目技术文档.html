@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>项目技术文档</title>
+<title>ClassHub 项目技术文档</title>
 <style>
   :root { --line:#e1dfdd; --muted:#605e5c; --blue:#0f6cbd; }
   * { box-sizing: border-box; }
@@ -41,7 +41,7 @@
 <p>面向：未来的站长、接手代码的人、以及下一个 AI。</p>
 <p>配套：<code>README.md</code>（入门，在项目根目录）、<code>项目台账.md</code>（现状与操作）、<code>决策记录.md</code>（为什么）。</p>
 <p>说明：本文档与其余所有说明文档都在 <strong><code>文档/</code> 目录</strong>里（四个子目录：核心文档 / 对外说明 / 运维与部署 / 更新记录），只有入口 <code>README.md</code> 留在项目根目录。</p>
-<p>最后更新：<strong>2026-12-02</strong>（接口 / 表 / 页面 / 能力码按源码重数，原因与方法见 5.0）。<strong>凡与代码不一致之处，以代码为准。</strong></p>
+<p>最后更新：<strong>2026-12-25</strong>（接口 / 表 / 页面 / 能力码按源码重数，原因与方法见 5.0）。<strong>凡与代码不一致之处，以代码为准。</strong></p>
 </blockquote>
 <hr />
 <h2>1. 总体架构</h2>
@@ -83,7 +83,7 @@
 <p>backend/src/</p>
 <p>  server.ts            启动：HTTP + Socket.IO + 自习室 WS + cron 注册</p>
 <p>  app.ts               中间件、静态托管（uploads / study/dist / 素材 302）、路由挂载</p>
-<p>  routes/              13 个文件 = 104 个接口的"门牌"（含 zod 参数校验）</p>
+<p>  routes/              13 个文件 = 107 个接口的"门牌"（含 zod 参数校验）</p>
 <p>  controllers/         13 个 = 接活 + 权限判断 + 组装响应</p>
 <p>  services/            16 个 = 业务规则（改逻辑基本都在这）</p>
 <p>  socket/              主站 Socket.IO 事件 + studyChat.ts（自习室聊天，原生 WebSocket）</p>
@@ -103,10 +103,10 @@
 <tr><th>表</th><th>存什么</th><th>关键字段 / 关系</th></tr>
 <tr><td><code>User</code></td><td>所有账号（学生、老师、管理员）</td><td><code>role</code> + <code>roles[]</code>（多身份）、<code>permissions</code> / <code>deniedPermissions</code>（额外给 / 扣）、<code>groupId</code>、<code>sessionVersion</code>（踢下线）、<code>avatar</code>、<code>email</code></td></tr>
 <tr><td><code>Group</code></td><td>小组</td><td><code>leaderId</code>、<code>avatar</code>（带 hash 的头像）</td></tr>
-<tr><td><code>ScoreRecord</code></td><td><strong>每一行加减分</strong>（核心表）</td><td><code>userId</code> / <code>groupId</code> / <code>value</code> / <code>subject</code> / <code>reason</code> / <code>operatorId</code> / <code>archived</code> / <code>weekStart</code></td></tr>
+<tr><td><code>ScoreRecord</code></td><td><strong>每一行加减分</strong>（核心表）</td><td><code>userId</code> / <code>groupId</code> / <code>value</code> / <code>subject</code> / <code>reason</code> / <strong><code>aspect</code>（2026-12-16：纪律/卫生/课堂/学业/活动/其他，周汇总表按它汇总）</strong> / <code>operatorId</code> / <code>archived</code> / <code>weekStart</code></td></tr>
 <tr><td><code>WeeklyArchive</code></td><td>每周结算快照</td><td><code>weekStart</code> + <code>snapshot(Json)</code>：各组总分与每个组员的分数</td></tr>
-<tr><td><code>ScoreReason</code></td><td>常用事由</td><td><code>text</code> + <code>sortOrder</code></td></tr>
-<tr><td><code>Announcement</code></td><td>公告</td><td><code>type</code>：<code>normal</code> / <code>important</code> / <code>duty</code> / <code>homework</code>；<code>authorId</code> <strong>可空</strong>（null = 系统自动发布，如每周结算，界面显示「系统」，2026-12-05 起）</td></tr>
+<tr><td><code>ScoreReason</code></td><td>常用事由</td><td><code>text</code> + <code>sortOrder</code> + <code>kind</code>（积极/消极）+ <strong><code>aspect</code>（2026-12-16：默认归到哪个方面）</strong> + <strong><code>value</code>（2026-12-25：可选的默认分值 1~100，null = 不自动带分）</strong></td></tr>
+<tr><td><code>Announcement</code></td><td>公告</td><td><code>type</code>：<code>normal</code> / <code>important</code> / <code>duty</code> / <code>homework</code>；<code>authorId</code> <strong>可空</strong>（null = 系统自动发布，如每周结算，界面显示「系统」，2026-12-05 起）；<strong><code>pinned</code>（2026-12-25：置顶，列表优先）</strong></td></tr>
 <tr><td><code>Notification</code></td><td>通知（铃铛）</td><td><code>userId</code>、<code>type</code>（<code>normal</code> / <code>important</code> / <code>duty</code> / <code>homework</code> / <code>score</code> / <strong><code>security</code> = 账号登录提醒</strong>）、<code>announcementId</code>、<code>read</code></td></tr>
 <tr><td><code>Homework</code></td><td>作业</td><td><code>date</code> + <code>subject</code> + <code>content</code> + <code>sortOrder</code>（<strong>当天同科目覆盖式更新</strong>）；<code>authorId</code> = 这一科<strong>最初</strong>发布的人、<code>updatedById</code> = 最后改动的人（2026-09-30 新增）</td></tr>
 <tr><td><code>DutyRecord</code></td><td>本周值日小组</td><td><code>startDate</code>（= 那一周的周一）、<code>weekNumber</code>（<strong>库里存的是日历周次</strong>，对外一律用 <code>getSemesterWeekNumber()</code> 重算成"开学第几周"）</td></tr>
@@ -130,6 +130,7 @@
 <ul>
 <li>积分<strong>不删只归档</strong>：<code>archived=true</code> 等效清零，历史永远可查。</li>
 <li>一周的起点统一用 <code>getWeekStart()</code>（本地时间 = 上海，周一 00:00），<code>ScoreRecord.weekStart</code>、<code>DutyRecord.startDate</code>、<code>WeeklyArchive.weekStart</code> 都用它对齐。</li>
+<li><strong>周汇总表不进历史存档</strong>（2026-12-25 站长定）：<code>WeeklyArchive.snapshot</code> 仍只存小组 / 学生快照和 <code>awards</code>，不存周汇总表；历史存档只多了「标兵·之星」子页签。</li>
 <li><strong>图片分两种，别搞混</strong>：</li>
 </ul>
 <p>  1. <strong>头像</strong>（<code>User.avatar</code> / <code>Group.avatar</code>）= <strong>data URL 直接存数据库</strong>：</p>
@@ -163,28 +164,31 @@
 <li><strong>教师管理不是能力码</strong>，按 <code>SUPER_ADMIN</code> 身份判断。</li>
 </ul>
 <hr />
-<h2>5. 接口分组（<strong>完整清单：105 条</strong>，源码为准 <code>backend/src/routes/</code>）</h2>
+<h2>5. 接口分组（<strong>完整清单：107 条</strong>，源码为准 <code>backend/src/routes/</code>）</h2>
 <blockquote>
 <p>全部带前缀 <code>/api</code>。「权限」列是<strong>路由层</strong> <code>roleGuard</code> 卡的中间件；写「登录」＝登录即可。</p>
 <p>⚠️ <strong>路由层没卡 ≠ 谁都能用</strong>：对象级判断常落在 service（如 <code>/scores/user/:id</code>、<code>/users</code> 的增删改）。</p>
 <p></p>
-<p><strong>5.0 这个数怎么数的（2026-12-02 重数）</strong>：数的是「路由处理器」，即 <code>router.get/post/put/delete</code></p>
-<p>的实际条数。按方法交叉验算：<strong>GET 42 / POST 35 / PUT 17 / DELETE 11 = 105</strong>（12-05 加了 <code>/study/report/rank</code>）。</p>
+<p><strong>5.0 这个数怎么数的（2026-12-25 重数）</strong>：数的是「路由处理器」，即 <code>router.get/post/put/delete</code></p>
+<p>的实际条数。按方法交叉验算：<strong>GET 43 / POST 36 / PUT 17 / DELETE 11 = 107</strong></p>
+<p>（12-05 加了 <code>/study/report/rank</code> → 105；12-17 凌晨加了 <code>GET /scores/awards</code> → 106；</p>
+<p>12-25 加了 <code>POST /auth/refresh</code> → 107）。</p>
 <p><code>GET /api/uploads/...</code> 是 <code>app.ts</code> 里的 <code>express.static</code>（不是路由），所以下表「上传 / 静态 / 探活」</p>
 <p>只算 4 条。</p>
-<p>历史：10-02 = 85 → 10-16 = 83 → 11-27 自习室上线 = <strong>103</strong> → 11-28 加 <code>/study/meting</code> = <strong>104</strong>。</p>
+<p>历史：10-02 = 85 → 10-16 = 83 → 11-27 自习室上线 = <strong>103</strong> → 11-28 加 <code>/study/meting</code> = <strong>104</strong> → 12-17 评优 = <strong>106</strong> → 12-25 登录续期 = <strong>107</strong>。</p>
 <p>⚠️ <code>更新说明-2026-11-27.md</code> 里写的「92 → 102」少算了一个：<code>GET /study/playlist-name</code> 是 11-27 21:15</p>
 <p>加的，当时只数了 10 个自习室接口（实际 11 个）；11-28 又加了 <code>/study/meting</code>，所以现在是 104。</p>
 <p>README / 交接简报里跟着写的 102 就是这么来的。</p>
 </blockquote>
 <table>
 <tr><th>模块</th><th>接口</th><th>权限（路由层）</th></tr>
-<tr><td>认证 <code>/auth</code>（13）</td><td><code>GET /auth/config</code></td><td>公开</td></tr>
+<tr><td>认证 <code>/auth</code>（14）</td><td><code>GET /auth/config</code></td><td>公开</td></tr>
 <tr><td></td><td><code>POST /auth/password/send-code</code>、<code>POST /auth/password/reset</code></td><td>公开（忘记密码自助）</td></tr>
 <tr><td></td><td><code>POST /auth/email/send-code</code>、<code>POST /auth/email/bind</code>、<code>POST /auth/email/unbind/send-code</code>、<code>POST /auth/email/unbind</code></td><td>登录</td></tr>
 <tr><td></td><td><code>POST /auth/register</code></td><td>公开（<code>ALLOW_REGISTER=false</code> 时拒自助注册）</td></tr>
 <tr><td></td><td><code>POST /auth/login</code></td><td>公开（带登录限流）</td></tr>
 <tr><td></td><td><code>GET /auth/me</code>、<code>PUT /auth/profile</code>、<code>PUT /auth/password</code></td><td>登录</td></tr>
+<tr><td></td><td><code>POST /auth/refresh</code></td><td>登录（2026-12-25：按活动自动续期，沿用同一 <code>sessionVersion</code> 重签 7 天 token，不踢当前设备）</td></tr>
 <tr><td></td><td><code>POST /auth/bootstrap</code></td><td>公开（仅首次建超管；已有用户则拒）</td></tr>
 <tr><td>学生 / 老师 <code>/users</code>（7）</td><td><code>GET /users</code></td><td><code>student:manage</code>（只列学生）</td></tr>
 <tr><td></td><td><code>GET /users/teachers</code></td><td><strong>超级管理员</strong>（只列老师）</td></tr>
@@ -193,8 +197,9 @@
 <tr><td></td><td><code>POST /groups</code>、<code>POST /groups/assign-batch</code>（批量分组，2026-11-26）、<code>POST /groups/batch-delete</code>、<code>DELETE /groups/:id</code>、<code>POST /groups/:id/members</code>、<code>DELETE /groups/:id/members/:userId</code></td><td><code>group:manage</code></td></tr>
 <tr><td></td><td><code>POST /groups/import</code></td><td><code>student:import</code></td></tr>
 <tr><td></td><td><code>PUT /groups/:id</code>、<code>PUT /groups/:id/avatar</code></td><td><code>group:manage</code> 或 <code>group:rename</code>（控制器再判是不是自己组）</td></tr>
-<tr><td>积分 <code>/scores</code>（14）</td><td><code>GET /scores</code></td><td><code>score:manage</code> / <code>student:manage</code> / <code>feedback:manage</code> 任一</td></tr>
+<tr><td>积分 <code>/scores</code>（15）</td><td><code>GET /scores</code></td><td><code>score:manage</code> / <code>student:manage</code> / <code>feedback:manage</code> 任一</td></tr>
 <tr><td></td><td><code>GET /scores/leaderboard</code>、<code>GET /scores/leaderboard/groups</code>、<code>GET /scores/archive</code>、<code>GET /scores/archive/:id</code>、<code>GET /scores/settlement</code></td><td>登录</td></tr>
+<tr><td></td><td><code>GET /scores/awards</code></td><td>登录（2026-12-17 凌晨新增：标兵 / 之星；返回本轮实时 + 上一轮结算存档；前端历史评选改从历史存档快照读）</td></tr>
 <tr><td></td><td><code>GET /scores/user/:id</code></td><td>登录 + service 判定（本人 / 同组 / 小组长 / <code>score:manage</code> / <code>feedback:manage</code> / 超管）；可带 <code>includeArchived</code> / <code>from</code> / <code>to</code></td></tr>
 <tr><td></td><td><code>GET /scores/group/:id</code></td><td><strong>组级明细（2026-10-18 新增）</strong>：整组所有学生的记录合并返回（含每人合计）；登录 + service 判定（<strong>本组同学</strong> / 小组长 / <code>score:manage</code> / <code>feedback:manage</code> / 超管）；可带 <code>includeArchived</code> / <code>from</code> / <code>to</code></td></tr>
 <tr><td></td><td><code>POST /scores</code>、<code>POST /scores/batch</code>、<code>POST /scores/batch-delete</code>、<code>PUT /scores/settlement</code>、<code>DELETE /scores/:id</code></td><td><code>score:manage</code></td></tr>
@@ -229,6 +234,10 @@
 <h2>6. 关键业务流程</h2>
 <p><strong>登录与鉴权</strong></p>
 <p>登录 → 校验 bcrypt → 签发 JWT（<code>JWT_EXPIRES_IN=7d</code>，存 localStorage）→ 每次请求带 token；<code>sessionVersion</code> 一变（改密码 / 被重置 / 多设备登录），旧 token 立即失效。登录成功还会给本人发一条 <strong><code>type=security</code> 的「账号登录提醒」</strong>（IP + 归属地），而且是在<strong>踢掉旧连接之前</strong>发的（2026-09-30 第 7 条）——这样被顶号那台设备当时还连着，能实时收到这条提醒；记录也留在铃铛里。前端登录 / 刷新恢复登录后，会把「未读 + 上次看到之后」的通知按原样式<strong>补弹一次</strong>（最多 3 条，<code>hooks/useNotification.tsx</code> 的 <code>catchUpUnread</code>；上次看到时间按账号存 localStorage）。</p>
+<ul>
+<li><strong>按活动自动续期（2026-12-25）</strong>：登录仍然是「一张 7 天 JWT」，但现在 <code>POST /auth/refresh</code> 可以在不 +1 <code>sessionVersion</code>（不踢当前设备、不发登录提醒）的情况下重签一张新的 7 天 token。前端在<strong>每次打开/刷新页面</strong>时续一次，并在<strong>页面保持打开且可见时每 6 小时</strong>续一次（切回标签页时也会续，1 小时内不重复请求）；页面隐藏 / 关闭连续 7 天不活动，token 才自然过期。</li>
+<li><strong>单设备登录没有放宽</strong>：同一账号在别处登录仍会把当前设备顶掉（<code>sessionVersion</code> 对不上 → 401）；墙上的展示机要用独立账号，不然别人一登同一个号，展示机就被踢。首次登录仍可能要求改初始密码；<code>/auth/refresh</code> 已列入初始密码门禁的白名单，但不会绕过其它接口的拦截。</li>
+</ul>
 <p><strong>被顶号那台设备会经历什么</strong>（2026-10-02 逐行核对过，四条按时间顺序）：</p>
 <ul class="num">
 <li><code>kickUserSockets()</code> 立刻掐断它的实时连接 → 顶栏指示灯从「实时已连接」变「<strong>实时未连接</strong>」；</li>
@@ -253,6 +262,15 @@
 <p>   - <strong>学生榜</strong>：总分 → 同分按<strong>学号升序</strong>（数字按数值比）→ 都一样才并列。<strong>学生榜不走平均分规则</strong>。</p>
 <p>   - 口径唯一来源：后端 <code>utils/ranking.ts</code> 的 <code>sortGroups</code> / <code>groupAverage</code> / <code>groupRankKey</code>；前端历史存档 <code>ArchiveTab.tsx</code> 按同一规则<strong>复算</strong>（快照里没存平均分，用 <code>total ÷ members.length</code> 现算）。</p>
 <p>   - 界面：<strong>小组排行榜</strong>和<strong>历史小组榜</strong>都多一列「<strong>平均分</strong>」（2 位小数）；规则原文就印在「小组排行榜」表格下方（不用去翻文档）。</p>
+<p>   - <strong>方面 &amp; 周汇总表（2026-12-16 新增）</strong>：</p>
+<p>     - 每条积分记录和常用事由都有 <code>aspect</code>：<code>discipline</code> 纪律 / <code>hygiene</code> 卫生 / <code>classroom</code> 课堂 / <code>academic</code> 学业 / <code>activity</code> 活动 / <code>other</code> 其他（老数据 / 还没归类）。</p>
+<p>     - 加减分表单里<strong>常用事由自带方面</strong>（点一下就带出来），手写的事由必须自己选；「常用事由管理」里可以把一条事由<strong>移到别的方面</strong>——后端同时把它<strong>本周未结算</strong>的积分记录一起改方面（<code>archived=false</code>；已归档的历史不动）。真的搬了记录时会广播 Socket 事件 <code>leaderboard:updated</code>（只当刷新信号，分数没变）；前端 <code>useNotification</code> 收到后自增版本，排行榜 / 周汇总表自动重拉。</p>
+<p>     - <strong>事由默认分值（2026-12-25）</strong>：<code>ScoreReason.value</code> 可选（1~100；空 = 不自动带分）。常用事由管理里可填；点快捷按钮时把事由、方面、默认分值一起带进加减分表单。连续添加常用事由时保留刚选的积极/消极与方面（12-25 修了第二条按 Enter 又提示没选的 Bug）。</p>
+<p>     - 老记录升级后先用 <code>other</code>；新版第一次读排行榜 / 事由列表时按常用事由自动补一次（<code>ensureScoreAspectMigration</code>，用 Setting <code>scoreReason.aspectMigrated</code> 标记，幂等）。</p>
+<p>     - <code>GET /api/scores/leaderboard/groups</code> 给每组多返回 <code>aspects</code>（<strong>各方面原始总分</strong>，不是平均分）；排序 / 排名仍走原口径。排行榜页新增<strong>「周汇总表」页签</strong>（<code>GroupSummaryTab.tsx</code>）：排名 / 组别 / 纪律得分 / 卫生得分 / 课堂得分 / 学业得分 / 活动得分 / 本周均分 / 星级等级。<strong>只有「本周均分」是平均分（小组本周总分 ÷ 小组人数），其余方面列显示原始总分，不设基础分</strong>；有 <code>other</code> 分数时才显示「其他」列；支持浏览器全屏（Esc 退出；字号用 <code>vw</code> 随屏宽放大，4K 屏的上限也已放宽，55/65 寸电视可用）。（2026-12-17 凌晨站长把原本「每一格都平均」修正为现在这个口径。）</p>
+<p>     - <strong>星级规则</strong>在 <code>frontend/src/utils/constants.ts</code> 的 <code>SCORE_STAR_RULES</code>：本周均分 8 分及以上 5 星、6 分及以上 4 星、4 分及以上 3 星、2 分及以上 2 星、其余 1 星。纯展示规则，不动排名。</p>
+<p>     - <strong>全屏舞台（2026-12-25）</strong>：全屏时铺满的是包着卡片的 <code>.score-summary-stage</code>（自带页面背景，卡片仍是 <code>glass-card</code> 毛玻璃），不再只把卡片设成全屏。排行榜支持 <code>?tab=summary</code> 和 <code>?present=1</code>（直接打开周汇总并进入舞台，供展示机脚本用）；排名有变化时给移动的行做 FLIP 位移动画 + 短暂高亮（<code>GroupSummaryTab.tsx</code>）。</p>
+<p>     - <strong>标兵 / 之星（2026-12-17 凌晨，<code>AwardTab.tsx</code> + 后端 <code>awardService.ts</code>）</strong>：每周结算时定格。顶部「标兵·之星」只显示本轮实时结果；已结算的历史评选在「历史存档」子页签里按周查看（2026-12-25 起）。<code>GET /api/scores/awards</code> 的当前结果从 <code>archived=false</code> 记录实时算，结算时把结果写进 <code>WeeklyArchive.snapshot.awards</code>。规则：小组纪律 / 卫生标兵 = 该方面原始总分最高；个人纪律 / 卫生 / 勤学（学业）/ 奉献（卫生 + 活动）/ 奋进（本轮总分 − 上一轮存档总分，且需 &gt; 0）；每个奖只评 1 个，并列按「本轮总分 → 扣分少 → 学号 / 组名」，某项没有正分时该奖空着。首次结算前没有上一轮，奋进之星为空；老存档没有 <code>awards</code>，不补算。</p>
 <p>   - ⚠️ <strong>换小组时积分要跟着人走</strong>（2026-12-02 修的事故）：<code>utils/scoreGroup.ts</code> 的 <code>claimUnarchivedScores()</code></p>
 <p>     在事务里把 <code>archived=false</code> 的记录改到新组；<code>addMember</code> / <code>assignGroupsBatch</code> / <code>updateStudent</code> 三个入口都要走它。</p>
 <p>     漏掉的话就是「新组看不到分、旧组白拿」，严重时删旧组会连带删记录（<code>ScoreRecord.group</code> 是 Cascade）。</p>
@@ -263,7 +281,7 @@
 <p>   - <strong>榜单名次</strong>：本周<strong>有</strong>积分记录 → 按并列规则给名次；本周<strong>一条记录都没有</strong>（刚结算完 / 开学初）→ 学生榜按<strong>学号</strong>、小组榜按组名给 1、2、3…（不再给 <code>rank = 0</code>）。</p>
 <p>     「暂无排名」只出现在<strong>「我的小组」那张「小组排名」卡片</strong>上（判据 = <code>GET /api/groups/mine</code> 返回的 <code>hasScores === false</code>，即本周本组一条积分记录都没有）——这是 2026-09-30 第 4 条定的口径。</p>
 <ul class="num">
-<li>历史存档页可看那一周的小组榜 + 学生榜；「看明细」按那一周过滤（<code>from</code>=weekStart、<code>to</code>=+7 天），可见范围（后端 <code>scoreService.canViewScoreDetail</code>）是「<strong>本人 / 同组同学 / 小组长 / 有 <code>score:manage</code>（积分员）或 <code>feedback:manage</code>（反馈处理）的人 / 超管</strong>」。</li>
+<li>历史存档页可看那一周的小组榜 + 学生榜 + <strong>标兵·之星（2026-12-25 起，来自 <code>snapshot.awards</code>）</strong>；「看明细」按那一周过滤（<code>from</code>=weekStart、<code>to</code>=+7 天），可见范围（后端 <code>scoreService.canViewScoreDetail</code>）是「<strong>本人 / 同组同学 / 小组长 / 有 <code>score:manage</code>（积分员）或 <code>feedback:manage</code>（反馈处理）的人 / 超管</strong>」。<strong>周汇总表不进历史存档</strong>（老存档没有 <code>awards</code> 时显示提示，不补算）。</li>
 </ul>
 <p>   - <strong>小组明细（2026-10-18 起）</strong>：点小组的「明细」直接打开<strong>整组合并表</strong>（<code>GET /api/scores/group/:id</code>，后端 <code>getGroupDetail</code> + <code>assertCanViewGroupDetail</code>），列 = <strong>时间 / 学生 / 科目 / 事由 / 分值 / 记录人 / 状态</strong>（与学生明细同一套列，只多一列「学生」）；表头给组合计、人数、记录数和每人小计。<strong>范围口径</strong>：现役榜只取<strong>本周</strong>（<code>includeArchived=false</code>），历史存档按<strong>那一周</strong>（<code>from</code>/<code>to</code>）——两者别混。<strong>不再</strong>「组 → 学生 → 学生明细」点三层（那是 10-18 之前的老做法）。</p>
 <p>   - ✅ <strong>2026-10-18 已补上</strong>：历史存档的<strong>小组榜</strong>现在也有「明细」列，点开就是<strong>整组成员合并的记录表</strong>（现役小组榜同样改成这个形式）。</p>
@@ -271,6 +289,8 @@
 <p>排班是"每人一行 + 一个职务 + 自选晚留日"；<code>DutyAssignment</code> 保存时校验<strong>同一人只能一个职务</strong>；改完自动生成一条 <code>type=duty</code> 公告（落款 = 操作人）；「撤销本周值日」= <strong>直接删除</strong>本周的值日记录 + 排班 + 那条公告（指针不动）。</p>
 <ul>
 <li><strong>值日小组现在只能手动切换</strong>（2026-10-15 起）：自动轮换（设置项 <code>duty.autoRotate</code>、<code>components/DutyAutoRotateToggle.tsx</code>、每周一 06:00 cron、<code>/duties/rotation</code> 接口、<code>rotationOrder/rotationIndex</code> 设置）<strong>已整个删除</strong>；每周在值日安排页点一次「设为本周值日小组」。</li>
+<li><strong>周末排下周（2026-12-25 修）</strong>：值日安排页在周六 / 周日默认编辑<strong>下周</strong>（页面顶部有提示、文案改「下周」），保存、设为、撤销都带目标周；<code>GET /duties/current</code>、<code>PUT /duties/assignments</code>、<code>POST /duties/apply</code>、<code>POST /duties/rotation/undo</code> 支持指定周（<code>weekStart</code> / <code>startDate</code>，不传仍按本周，首页不受影响）。撤销时值日公告的删除范围向前多算两天，覆盖周末提前发布的下周公告。</li>
+<li><strong>手动选周（2026-12-27 补）</strong>：值日安排页增加「编辑周次」下拉；周末提供「上周 / 下周」，工作日提供「上周 / 本周 / 下周」。周末切回「上周」后可撤销刚结束那一周的值日；首页仍按当前周显示，撤销后自然回到「未安排」。</li>
 <li><strong>历史值日安排</strong>（值日安排页下半）：按周倒序列出，每条可「<strong>套用到本周</strong>」（把那一周的人员/职务/晚留填进编辑区，不自动保存）和「<strong>删除</strong>」（只删排班明细，那一周的值日公告不动）。</li>
 <li><strong>小组显示名 = 小组真名</strong>（2026-10-16 起）：值日页 / 公告标题与正文 / 历史值日安排 / 值日通知统一用 <code>group.name</code>（以前用「组长名 + 组」，与下拉框/小组管理对不上）。⚠️ 旧公告是发布时的文字快照，改名追不回来。</li>
 </ul>
@@ -289,11 +309,15 @@
 <li><strong>登录</strong>：直接读同源 <code>localStorage</code> 的 <code>class-manager-token</code>，资料走 <code>GET /api/auth/me</code>；没登录跳回主站 <code>/login</code>。<strong>还在用初始密码（123456 / teacher123）的账号，WS 握手也要拦</strong>——和主站 <code>passwordGate</code> 同一口径。</li>
 <li><strong>聊天协议</strong>（原生 WebSocket <code>/study/ws</code>，照搬上游）：上行 <code>ping</code> / <code>auth</code> / <code>username</code> / <code>load_history</code> / <code>chat</code>；下行 <code>hello</code>（带 caps）/ <code>history</code> / <code>history_chunk</code> / <code>chat</code> / <code>chat_ack</code> / <code>count</code> / <code>error</code>；本站额外加 <code>chat_recalled</code> / <code>banned</code> / <code>unbanned</code>。<strong>不是 Socket.IO</strong>。</li>
 <li><strong>撤回 / 封号</strong>：本人 2 分钟内、<code>study:moderate</code> 随时；撤回只打标记不真删，广播 <code>chat_recalled</code>。封号只封自习室（收到 <code>banned</code> 立即断开；解封发 <code>unbanned</code>），有效期 10 分钟 ~ 永久。</li>
-<li><strong>音乐</strong>：网易云走公共 meting 实例，但音频地址改成 <code>/api/study/meting?type=proxy</code>（每次播放实时解析 + 302 透传 Range，解决直链 20 分钟过期与「一打开从结尾播」）；<strong>QQ 走自建 <code>@meting/core</code></strong>（公共实例对 QQ 一律返回空）。歌词 / 封面地址带 <code>v=2</code> 绕开浏览器旧缓存。</li>
+<li><strong>音乐</strong>：网易云元数据走公共主/备接口（默认 <code>qijieya</code> → <code>injahow</code>，6 秒超时、失败自动切换，2026-12-16 同步上游 <code>2b6b0386</code>）；<strong>音频统一走 <code>/api/study/meting?type=proxy</code></strong>（每次播放实时解析 + 302，解决直链 20 分钟过期与「一打开从结尾播」）。后端 <code>type=proxy</code> 按 <code>qijieya</code> → <code>injahow</code> → 自建 <code>@meting/core</code> 依次兜底（可用 <code>STUDY_NETEASE_PROXY_BASE</code> / <code>STUDY_NETEASE_PROXY_FALLBACK_BASE</code> 覆盖），且会识别「公共实例返回 200 空 HTML」这种没音源的情况继续换源；全部没有音源返回 404，纯网络/上游故障返回 502。<strong>音频始终主源优先</strong>（备用源对 VIP 可能只返回约 30 秒试听，不能因为歌单来自备用就让音频先试备用）。<strong>QQ 走自建 <code>@meting/core</code></strong>（公共实例对 QQ 一律返回空）。歌词 / 封面地址带 <code>v=2</code> 绕开浏览器旧缓存。</li>
+<li><strong>歌单搜索</strong>：APlayer 列表顶部插入搜索栏（<code>study/src/utils/playlistSearch.js</code>），按歌名 / 歌手过滤 <code>player.list.audios</code> 对应的 <code>li</code>；2026-12-16 已提上游 PR #58。</li>
 <li><strong>人数</strong>：只统计已登录用户（游客连接不算），与主站 Socket.IO 的连接数<strong>按人去重</strong>后给顶栏。</li>
 </ul>
 <p><strong>公告与通知</strong></p>
 <p>发布公告 → 写 <code>Announcement</code> → 按类型给全班发 <code>Notification</code>（普通 4 秒、重要 10 秒、值日 7 秒、作业 8 秒、积分 5 秒、<strong>账号登录提醒 12 秒</strong>；弹窗在这四个入口都能点进详情页）。<strong>公告类型决定触达</strong>：普通 = 进公告栏 + 一条普通提醒；重要 = 红色醒目；值日 / 作业 = 对应页面维护，公告页只做跳转。</p>
+<ul>
+<li><strong>公告置顶（2026-12-25）</strong>：<code>Announcement.pinned</code> 默认 false；列表按「置顶优先 → 最新发布」排序。有该类型公告管理权限的人可在卡片上切换置顶/取消，发布 / 编辑面板也有勾选；单独切换置顶不改落款作者。</li>
+</ul>
 <blockquote>
 <p><strong>加“提醒类”功能时的落点（新人最容易找错）</strong>：提醒长在<strong>通知链路</strong>上，不在业务模块里。</p>
 <p>要改的是 <code>services/notificationService.ts</code>、<code>routes/notificationRoutes.ts</code>、<code>controllers/notificationController.ts</code>、</p>
@@ -319,7 +343,7 @@
 <hr />
 <h2>7. 前端结构</h2>
 <ul>
-<li><code>pages/</code>（18）— 每屏一个文件（含 2026-11-25 新增的 <code>ChangeLog.tsx</code>）；<code>components/</code>（38 个文件）— 可复用件（<code>MarkdownEditor</code>、<code>ResponsiveList</code>、<code>FilterSearchBox</code>、<code>NightShiftPicker</code>、<code>NotificationToast</code>、<code>Avatar</code>（统一头像 / 首字占位）、<code>Podium</code>（前三名领奖台）、<code>feedback/feedbackMeta</code>（反馈页元数据）、<code>leaderboard/*</code>（从 <code>Leaderboard</code> 拆出来的子件：<code>StudentRankingTab</code>、<code>GroupRankingTab</code>、<code>ArchiveTab</code>、<code>DetailDialog</code>、<code>GroupDetailDialog</code>、<code>ScoreBar</code>、<code>DetailCell</code>（明细列：有权限给按钮、没权限显示「不可见」））…）。</li>
+<li><code>pages/</code>（18）— 每屏一个文件（含 2026-11-25 新增的 <code>ChangeLog.tsx</code>）；<code>components/</code>（40 个文件，2026-12-16 新增 <code>leaderboard/GroupSummaryTab</code>，12-17 凌晨新增 <code>leaderboard/AwardTab</code>）— 可复用件（<code>MarkdownEditor</code>、<code>ResponsiveList</code>、<code>FilterSearchBox</code>、<code>NightShiftPicker</code>、<code>NotificationToast</code>、<code>Avatar</code>（统一头像 / 首字占位）、<code>Podium</code>（前三名领奖台）、<code>feedback/feedbackMeta</code>（反馈页元数据）、<code>leaderboard/*</code>（从 <code>Leaderboard</code> 拆出来的子件：<code>StudentRankingTab</code>、<code>GroupRankingTab</code>、<code>GroupSummaryTab</code>（周汇总表）、<code>AwardTab</code>（标兵 / 之星）、<code>ArchiveTab</code>、<code>DetailDialog</code>、<code>GroupDetailDialog</code>、<code>ScoreBar</code>、<code>DetailCell</code>（明细列：有权限给按钮、没权限显示「不可见」））…）。</li>
 <li><code>study/</code>（第二个前端，约 1 万行）：上游 StudyWithMiku 的 <strong>Vue3 + Vite</strong> 子应用，<code>base = /study/</code>，<strong>单独构建</strong>（<code>study/dist</code> 由后端托管）。它不认识 React 那套组件 / 权限工具，改它别把主站的东西引进去。</li>
 <li><code>services/</code> 只负责发请求（axios 封装在 <code>api.ts</code>，统一错误处理 + 401 拦截）。</li>
 <li><code>utils/</code>（11）：<code>permissions.ts</code>（权限镜像）、<code>markdown.ts</code>、<code>dateStrings.ts</code>（中文日期）、<code>avatar.ts</code>、<code>studentSort.ts</code>、<code>studentSearch.ts</code>、<code>dutyNotice.ts</code>。</li>
@@ -327,6 +351,7 @@
 <li><strong>弹窗宽度 / 遮罩（2026-10-18 定，别写错）</strong>：宽度一律写在 <code>&lt;Dialog styles={{ main: { minWidth, maxWidth } }}&gt;</code>；<strong>不要</strong>写 <code>modalProps.styles.main</code> —— 那是<strong>遮罩层</strong>，宽度不生效（这个错全站一次性存在 8 处，导致弹窗一直很窄）。要禁止背景滚动就加 <code>modalProps={{ isBlocking: true }}</code>。</li>
 <li><strong>权限面板（2026-10-18）</strong>：分组的「一键全勾」由 <code>CAPABILITY_GROUPS</code> / <code>ROLE_GROUPS</code> 的 <code>selectAllLabel</code> 驱动（课代表组 = 全科课代表、公告组 = 全部类型公告）；「作业布置」子项用 <code>toggleHomeworkSubject()</code> —— 勾着「全部科目」时也能单独取消某科（取消瞬间把全部科目拆成 8 个单科码）。<strong>勾上「超级管理员」时会把全部身份一并勾上</strong>（真实写入 <code>roles</code>，仍可单独取消），且身份说明只显示超管那条 + 一句「其它限制不生效」。</li>
 <li>状态：以页面内 <code>useState</code> + 拉取为主，没有引入全局状态库；实时更新靠 Socket.IO 事件触发<strong>合并刷新</strong>（600~800ms 合并一次，避免"每来一条就整页重拉"）。</li>
+<li><strong>侧栏分组展开状态记忆（2026-12-25）</strong>：<code>Layout.tsx</code> 把各导航分组的展开/收起和「管理员手动开合过管理组」记在 <code>localStorage</code>（<code>class-manager-nav-group-open</code> / <code>class-manager-nav-admin-toggled</code>），刷新后保持；无痕或存储不可用时退化成默认。</li>
 <li>响应式：≤768px 视为手机（<code>useIsMobile</code>），表格转卡片用 <code>ResponsiveList</code>，左侧导航收进抽屉。</li>
 </ul>
 <hr />
@@ -345,7 +370,7 @@
 <tr><td>台式机（装 Chatbox）</td><td><code>D:\Users\user\Desktop\class-manager\class-manager</code></td><td>开发 + 验证（<strong>没有 PostgreSQL</strong>）</td></tr>
 <tr><td>笔记本</td><td><code>D:\class-manager\class-manager</code>（映射为 <code>Z:</code>）</td><td>实际运行（数据库在这）</td></tr>
 </table>
-<p><strong>脚本</strong>：<code>start-prod.ps1</code>（<code>-Rebuild</code> / <code>-NoTunnel</code>）、<code>update-site.ps1</code>（<code>-FrontendOnly</code> 零中断）、<code>stop-site.ps1</code>（<code>-All</code> / <code>-DisableAutostart</code>）、<code>start-site.ps1</code>、<code>setup-tunnel-laptop.ps1</code>、<code>install-autostart.ps1</code>、<code>setup-power.ps1</code>（防睡眠）、<code>使用说明/build-pdf.ps1</code>（Edge 无头导出 PDF）。</p>
+<p><strong>脚本</strong>：<code>start-prod.ps1</code>（<code>-Rebuild</code> / <code>-NoTunnel</code>）、<code>update-site.ps1</code>（<code>-FrontendOnly</code> 零中断）、<code>stop-site.ps1</code>（<code>-All</code> / <code>-DisableAutostart</code>）、<code>start-site.ps1</code>、<code>setup-tunnel-laptop.ps1</code>、<code>install-autostart.ps1</code>、<code>setup-power.ps1</code>（防睡眠）、<code>使用说明/build-pdf.ps1</code>（Edge 无头导出 PDF）、<code>工具/ClassHub-开机展示.ps1</code>（教室平板：等网络（健康检查用 <code>curl.exe -4</code> 强制 IPv4）→ 保持常亮 → <strong>Edge 普通配置的全屏应用窗口</strong>打开 <code>?tab=summary&amp;present=1</code>；不用 Edge kiosk，因为 kiosk 强制 InPrivate，关闭后登录态会丢；默认独立 Edge 配置，首次登录一次后保留；任务计划程序由用户自己设）。</p>
 <p><strong>计划任务</strong>（都在笔记本上）：<code>ClassManager-AutoStart</code>（登录时启前后端）、<code>ClassHub-Tunnel</code>（登录时起隧道）、<code>ClassManager-Backup</code>（每天 22:00 备份）。⚠️ 前两个是"登录时触发"——<strong>笔记本重启后必须有人登录</strong>。</p>
 <p><strong>密钥与环境变量</strong>（都在 <code>backend\.env</code>，<strong>内容不进任何文档</strong>）：<code>DATABASE_URL</code>、<code>JWT_SECRET</code>、<code>JWT_EXPIRES_IN</code>、<code>ALLOW_REGISTER</code>、<code>LOGIN_NOTIFY</code>、SMTP 授权码、可选的 <code>PG_DUMP</code>。丢了这个文件 = 网站救不回来 → 必须离线备份（<code>.cloudflared\</code> 同理）。</p>
 <p><strong>备份</strong>：<code>scripts/backup-db.js</code>（自动扫 C~H 盘找 <code>pg_dump</code>，先建目录）；<strong>验收标准是 <code>scripts/verify-backup.js</code> 真恢复一次</strong>；从 2026-09-28 起它<strong>同时会把整个 <code>backend/uploads/</code> 复制成 <code>backups/uploads_&lt;时间戳&gt;/</code></strong>（以前只导 SQL，公告里的图片会丢），并按同一个 keep 条数清理旧的图片备份。</p>

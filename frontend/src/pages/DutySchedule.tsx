@@ -33,6 +33,26 @@ import { buildDutyNoticeText } from '../utils/dutyNotice';
 /** 职务候选（也可以自己手打，比如「擦黑板」；2026-09-24 加了「其他」） */
 const DUTY_TYPE_PRESETS = ['扫地', '拖地', '抹面', '擦黑板', '倒垃圾', '其他'];
 
+const pad2 = (value: number) => String(value).padStart(2, '0');
+const localDateKey = (date: Date) =>
+  `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+/** 某天所在周的周一（本地时间 00:00） */
+const mondayOf = (input: Date): Date => {
+  const date = new Date(input);
+  date.setHours(0, 0, 0, 0);
+  const day = date.getDay(); // 0=周日
+  const diff = day === 0 ? -6 : 1 - day;
+  date.setDate(date.getDate() + diff);
+  return date;
+};
+
+/** 往后 / 往前推 N 天 */
+const addDays = (input: Date, days: number): Date => {
+  const date = new Date(input);
+  date.setDate(date.getDate() + days);
+  return date;
+};
+
 /** 晚留选项：一、二 / 三、四 / 五 / 六 / 日（后三个用来应对调休） */
 
 /** 编辑中的一行 */
@@ -62,6 +82,52 @@ const DutySchedule = () => {
   const [semester, setSemester] = useState<{ startDate: string; weekNumber: number } | null>(null);
   const [semesterDraft, setSemesterDraft] = useState<Date | null>(null);
   const [savingSemester, setSavingSemester] = useState(false);
+
+  /**
+   * 2026-12-25：周末默认编辑「下周」的值日，避免周日刚排好、周一 00:00 变成「未安排」。
+   * 2026-12-27：增加手动周次选择 —— 周末可以切回「上周」，撤销刚结束那一周的值日；
+   * 排班仍按所选周精确保存，首页等旧调用不改。
+   */
+  const today = useMemo(() => new Date(), []);
+  const currentWeekStart = useMemo(() => mondayOf(today), [today]);
+  const isWeekend = today.getDay() === 0 || today.getDay() === 6;
+  const defaultTargetWeekStart = useMemo(
+    () => localDateKey(addDays(currentWeekStart, isWeekend ? 7 : 0)),
+    [currentWeekStart, isWeekend],
+  );
+  const [targetWeekStart, setTargetWeekStart] = useState(defaultTargetWeekStart);
+  /**
+   * 周次选项：
+   *   周末：上周（刚结束的学校周）/ 下周（默认）；
+   *   工作日：上周 / 本周（默认）/ 下周。
+   * 这样周末也能选回第 17 周并撤销，不用被“周末只能排下周”挡住。
+   */
+  const targetWeekOptions = useMemo<IDropdownOption[]>(() => {
+    const offsets = isWeekend ? [0, 7] : [-7, 0, 7];
+    return offsets.map((offset) => {
+      const monday = addDays(currentWeekStart, offset);
+      const sunday = addDays(monday, 6);
+      const relative = isWeekend
+        ? offset === 0 ? '上周' : '下周'
+        : offset < 0 ? '上周' : offset === 0 ? '本周' : '下周';
+      const weekNumber = semester ? semester.weekNumber + offset / 7 : null;
+      const range = `${monday.getMonth() + 1}/${monday.getDate()}–${sunday.getMonth() + 1}/${sunday.getDate()}`;
+      return {
+        key: localDateKey(monday),
+        text: weekNumber ? `${relative} · 第 ${weekNumber} 周（${range}）` : `${relative}（${range}）`,
+      };
+    });
+  }, [currentWeekStart, isWeekend, semester]);
+  const targetOffsetDays = useMemo(() => {
+    const targetMonday = new Date(`${targetWeekStart}T00:00:00`);
+    return Math.round((targetMonday.getTime() - currentWeekStart.getTime()) / 86400000);
+  }, [targetWeekStart, currentWeekStart]);
+  const isNextWeek = targetOffsetDays > 0;
+  const weekWord = (() => {
+    if (targetOffsetDays < 0) return '上周';
+    if (targetOffsetDays > 0) return '下周';
+    return isWeekend ? '上周' : '本周';
+  })();
 
   useEffect(() => {
     dutyService
@@ -151,7 +217,7 @@ const DutySchedule = () => {
         setError(null);
         const [groupList, current, historyList] = await Promise.all([
           groupService.fetchGroups(),
-          dutyService.fetchCurrentDuty(groupId ?? undefined),
+          dutyService.fetchCurrentDuty(groupId ?? undefined, targetWeekStart),
           dutyService.fetchDutyHistory(8).catch(() => []),
         ]);
         setGroups(groupList);
@@ -168,19 +234,19 @@ const DutySchedule = () => {
         setLoading(false);
       }
     },
-    [],
+    [targetWeekStart],
   );
 
   useEffect(() => {
     void load(selectedGroupId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version]);
+  }, [version, targetWeekStart]);
 
   // 切换小组时重新拉取该组本周的排班
   useEffect(() => {
     if (selectedGroupId === null) return;
     void dutyService
-      .fetchCurrentDuty(selectedGroupId)
+      .fetchCurrentDuty(selectedGroupId, targetWeekStart)
       .then((data) => {
         setOverview(data);
         // 如果是「套用历史安排」顺带切过来的组，就用历史那一套名单，别被本周的空排班盖掉
@@ -194,7 +260,7 @@ const DutySchedule = () => {
       })
       .catch((err) => setError(getErrorMessage(err)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedGroupId]);
+  }, [selectedGroupId, targetWeekStart]);
 
   /** 本页已经排上职务的同学（室内 + 室外）：同一人不再重复出现在候选里（2026-09-24） */
   const memberOptions = useMemo<IComboBoxOption[]>(
@@ -225,7 +291,7 @@ const DutySchedule = () => {
 
   const handleSave = async (alsoPublish: boolean) => {
     if (!selectedGroupId) {
-      setError('请先选择本周值日小组');
+      setError(`请先选择${weekWord}值日小组`);
       return;
     }
     const toInput = (r: Row) => ({
@@ -247,6 +313,7 @@ const DutySchedule = () => {
     try {
       const result = await dutyService.saveAssignments({
         groupId: selectedGroupId,
+        startDate: targetWeekStart,
         indoor: cleanIndoor,
         outdoor: cleanOutdoor,
         notice,
@@ -265,12 +332,12 @@ const DutySchedule = () => {
 
   const handleApplyGroup = async () => {
     if (!selectedGroupId) return;
-    if (!(await confirmDialog({ title: '设为本周值日小组', message: '系统会把组内同学先填进「室内」，并发布值日公告。', confirmText: '确定' }))) return;
+    if (!(await confirmDialog({ title: `设为${weekWord}值日小组`, message: '系统会把组内同学先填进「室内」，并发布值日公告。', confirmText: '确定' }))) return;
     setBusy(true);
     setError(null);
     try {
-      const result = await dutyService.applyDutyGroup(selectedGroupId);
-      setSuccess(`已设定本周值日小组：${result.groupName}，值日公告已发布`);
+      const result = await dutyService.applyDutyGroup(selectedGroupId, targetWeekStart);
+      setSuccess(`已设定${weekWord}值日小组：${result.groupName}，值日公告已发布`);
       await load(selectedGroupId);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -279,17 +346,17 @@ const DutySchedule = () => {
     }
   };
 
-  /** 撤销本周值日（2026-09-23 定稿）= 直接删除：值日小组 / 排班 / 值日公告一起删掉 */
+  /** 撤销当前编辑周的值日 = 直接删除：值日小组 / 排班 / 值日公告一起删掉 */
   const handleUndoRotation = async () => {
     if (
       !(await confirmDialog({
-        title: '撤销本周值日（删除）',
+        title: `撤销${weekWord}值日（删除）`,
         message:
-          '会把本周的值日**整个删掉**：\n' +
-          '· 本周值日小组记录（首页变回「未安排」）\n' +
-          '· 本周排班明细（每人一行）\n' +
-          '· 本周的值日公告\n\n' +
-          '作业、积分、其它公告都不受影响。删了可以重新「设为本周值日小组」。',
+          `会把${weekWord}的值日**整个删掉**：\n` +
+          `· ${weekWord}值日小组记录（首页变回「未安排」）\n` +
+          `· ${weekWord}排班明细（每人一行）\n` +
+          `· ${weekWord}的值日公告\n\n` +
+          `作业、积分、其它公告都不受影响。删了可以重新「设为${weekWord}值日小组」。`,
         confirmText: '确认删除',
         danger: true,
       }))
@@ -299,9 +366,9 @@ const DutySchedule = () => {
     setError(null);
     setSuccess(null);
     try {
-      const result = await dutyService.undoRotation();
+      const result = await dutyService.undoRotation(targetWeekStart);
       setSuccess(
-        `已撤销本周值日：删除了 ${result.removedRecords} 条值日小组记录、${result.removedAssignments} 条排班、${result.removedAnnouncements} 条值日公告`,
+        `已撤销${weekWord}值日：删除了 ${result.removedRecords} 条值日小组记录、${result.removedAssignments} 条排班、${result.removedAnnouncements} 条值日公告`,
       );
       await load(null);
     } catch (err) {
@@ -362,7 +429,7 @@ const DutySchedule = () => {
             {canEdit && (
               <Stack horizontal tokens={{ childrenGap: 8 }}>
                 <DefaultButton
-                  text="套用到本周"
+                  text={`套用到${weekWord}`}
                   iconProps={{ iconName: 'Download' }}
                   title="把这一周的排班（人 + 职务 + 晚留）填进上面的编辑区，检查后自己点保存"
                   disabled={busy}
@@ -470,6 +537,16 @@ const DutySchedule = () => {
           {success}
         </MessageBar>
       )}
+      {isWeekend && isNextWeek && (
+        <MessageBar messageBarType={MessageBarType.info}>
+          今天是周末：当前编辑的是<strong>下周</strong>的值日安排（目标周从 {targetWeekStart} 开始），保存后周一 00:00 会直接接上，不会变成「未安排」。
+        </MessageBar>
+      )}
+      {isWeekend && targetOffsetDays === 0 && (
+        <MessageBar messageBarType={MessageBarType.info}>
+          今天是周末：当前查看的是<strong>上周</strong>的值日（目标周从 {targetWeekStart} 开始）；要撤销它，点下面的「撤销上周值日」。
+        </MessageBar>
+      )}
 
       <Stack horizontal horizontalAlign="space-between" verticalAlign="center" wrap tokens={{ childrenGap: 12 }}>
         <Stack tokens={{ childrenGap: 2 }}>
@@ -487,10 +564,10 @@ const DutySchedule = () => {
             variant="small"
             styles={{ root: { color: overview?.hasDuty ? '#107c10' : '#a80000', fontWeight: 600 } }}
           >
-            本周值日小组：
+            {weekWord}值日小组：
             {overview?.hasDuty
               ? overview.dutyGroupLabel || overview.dutyGroupName
-              : '未安排（在右边选一个小组，点「设为本周值日小组」）'}
+              : `未安排（在右边选一个小组，点「设为${weekWord}值日小组」）`}
           </Text>
           {/* 本学期开始日期（2026-09-24 新增） */}
           <Text variant="small" styles={{ root: { color: '#605e5c' } }}>
@@ -500,7 +577,22 @@ const DutySchedule = () => {
         </Stack>
         <Stack horizontal verticalAlign="end" tokens={{ childrenGap: 8 }} wrap>
           <Dropdown
-            label="本周值日小组"
+            label="编辑周次"
+            title="周末想撤销上一周的值日，先切到这里"
+            styles={{ root: { width: 250 } }}
+            options={targetWeekOptions}
+            selectedKey={targetWeekStart}
+            disabled={busy}
+            onChange={(_e, option) => {
+              if (!option) return;
+              setTargetWeekStart(String(option.key));
+              setSelectedGroupId(null);
+              setSuccess(null);
+              setError(null);
+            }}
+          />
+          <Dropdown
+            label={`${weekWord}值日小组`}
             styles={{ root: { width: 200 } }}
             options={groups.map((g) => ({ key: g.id, text: g.name }))}
             selectedKey={selectedGroupId ?? undefined}
@@ -508,14 +600,14 @@ const DutySchedule = () => {
             onChange={(_e, option) => setSelectedGroupId(option ? Number(option.key) : null)}
           />
           {canEdit && (
-            <PrimaryButton text="设为本周值日小组" disabled={busy} onClick={() => void handleApplyGroup()} />
+            <PrimaryButton text={`设为${weekWord}值日小组`} disabled={busy} onClick={() => void handleApplyGroup()} />
           )}
           {canEdit && (
             <DefaultButton
-              text="撤销本周值日"
+              text={`撤销${weekWord}值日`}
               iconProps={{ iconName: 'Delete' }}
               disabled={busy}
-              title="把本周的值日整个删掉：值日小组、排班明细、值日公告都删除"
+              title={`把${weekWord}的值日整个删掉：值日小组、排班明细、值日公告都删除`}
               onClick={() => void handleUndoRotation()}
             />
           )}
@@ -557,12 +649,12 @@ const DutySchedule = () => {
         {/* 2026-10-19：本周还是空的 / 正在编辑另一个组时，先说清楚预览里的是谁 */}
         {!overview?.hasDuty && (
           <Text variant="small" styles={{ root: { color: '#a80000' } }}>
-            本周还没有值日小组：下面是「{groupLabel}」的预览，点「设为本周值日小组」或保存后才会变成本周安排。
+            {weekWord}还没有值日小组：下面是「{groupLabel}」的预览，点「设为{weekWord}值日小组」或保存后才会变成{weekWord}安排。
           </Text>
         )}
         {overview?.hasDuty && overview.dutyGroupId !== selectedGroupId && (
           <Text variant="small" styles={{ root: { color: '#8a6d3b' } }}>
-            本周值日小组是「{overview.dutyGroupLabel}」；你现在编辑的是「{groupLabel}」，保存后才会接替。
+            {weekWord}值日小组是「{overview.dutyGroupLabel}」；你现在编辑的是「{groupLabel}」，保存后才会接替。
           </Text>
         )}
         <div

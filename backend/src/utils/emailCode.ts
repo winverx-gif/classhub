@@ -76,7 +76,7 @@ export const assertCanSend = async (
   if (dayCount >= MAX_SENDS_PER_DAY_PER_EMAIL) {
     throw new ApiError(
       429,
-      `这个邮箱 24 小时内最多发 ${MAX_SENDS_PER_DAY_PER_EMAIL} 次验证码，请明天再试（急着登录就找班主任帮你重置）`,
+      `这个邮箱 24 小时内最多发 ${MAX_SENDS_PER_DAY_PER_EMAIL} 次验证码，请明天再试（急着登录就找站长/班主任帮你重置）`,
     );
   }
 

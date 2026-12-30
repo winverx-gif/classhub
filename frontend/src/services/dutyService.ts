@@ -17,12 +17,15 @@ export interface SaveAssignmentsPayload {
   publishAnnouncement?: boolean;
 }
 
-/** 本周值日安排（含室内/室外每人一行 + 生成好的通知文字） */
-export const fetchCurrentDuty = (groupId?: number) =>
+/** 值日安排（含室内/室外每人一行 + 生成好的通知文字）；weekStart 可指定要查看/编辑的那周周一 */
+export const fetchCurrentDuty = (groupId?: number, weekStart?: string) =>
   request<DutyOverview>({
     url: '/duties/current',
     method: 'GET',
-    params: groupId ? { groupId } : undefined,
+    params: {
+      ...(groupId ? { groupId } : {}),
+      ...(weekStart ? { weekStart } : {}),
+    },
   });
 
 /** 保存整周值日安排 */
@@ -32,11 +35,11 @@ export const saveAssignments = (data: SaveAssignmentsPayload) =>
 export const fetchDutyHistory = (limit = 8) =>
   request<DutyHistoryWeek[]>({ url: '/duties/history', method: 'GET', params: { limit } });
 
-export const applyDutyGroup = (groupId: number) =>
+export const applyDutyGroup = (groupId: number, startDate?: string) =>
   request<{ groupId: number; groupName: string; startDate: string; text: string }>({
     url: '/duties/apply',
     method: 'POST',
-    data: { groupId },
+    data: { groupId, ...(startDate ? { startDate } : {}) },
   });
 
 /** 本学期开始日期 + 第几周（2026-09-24 新增） */
@@ -58,7 +61,7 @@ export const updateSemester = (date: string) =>
  * 撤销本周值日（2026-09-23 定稿）：把本周的值日小组、排班明细、值日公告一起删掉，
  * 首页和值日页会变回「未安排」
  */
-export const undoRotation = () =>
+export const undoRotation = (startDate?: string) =>
   request<{
     undone: boolean;
     weekStart: string;
@@ -69,6 +72,7 @@ export const undoRotation = () =>
   }>({
     url: '/duties/rotation/undo',
     method: 'POST',
+    data: startDate ? { startDate } : {},
   });
 
 export const deleteAssignmentRow = (id: number) =>

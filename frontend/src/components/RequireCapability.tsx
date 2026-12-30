@@ -43,7 +43,7 @@ const RequireCapability = ({
   return (
     <Stack tokens={{ childrenGap: 16 }}>
       <MessageBar messageBarType={MessageBarType.info}>
-        你没有权限看这一页。如果这不对，找班主任（超级管理员）给你加上对应的身份或权限。
+        你没有权限看这一页。如果这不对，找站长/班主任（超级管理员）给你加上对应的身份或权限。
       </MessageBar>
     </Stack>
   );

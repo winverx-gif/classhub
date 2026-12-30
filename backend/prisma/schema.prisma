@@ -128,6 +128,9 @@ model ScoreRecord {
   value      Int // 正数为加分，负数为减分
   subject    TeacherSubject // 操作老师科目
   reason     String
+  // 2026-12-16 新增「方面」：周汇总表的列（纪律/卫生/课堂/学业/活动/其他）。
+  // 存在每条记录上，统计时不依赖事由改名/删除；老记录先用 other，启动后按常用事由一次性补。
+  aspect     String         @default("other")
   operatorId Int // 操作人（谁加的/减的）
   createdAt  DateTime       @default(now())
   archived   Boolean        @default(false) // 周一 17:00 归零后置为 true
@@ -158,6 +161,8 @@ model Announcement {
   title     String
   content   String
   type      String   @default("normal") // "normal" | "important" | "duty"
+  // 2026-12-25：置顶（列表里排在前面；由能编辑该条公告的人切换）
+  pinned    Boolean  @default(false)
   createdAt DateTime @default(now())
   // 2026-12-05：允许为空 = 系统自动发布（每周结算的公告），界面上显示「系统」。
   // 以前 cron 只能借用「最早创建的超管账号」，于是服务器自动清零却署名了老师。
@@ -281,6 +286,12 @@ model ScoreReason {
   sortOrder Int      @default(0)
   // 事由类型（2026-10-16 新增）：positive=积极（只能加分）/ negative=消极（只能扣分）
   kind      String   @default("positive")
+  // 事由所属方面（2026-12-16 新增）：discipline=纪律 / hygiene=卫生 / classroom=课堂 /
+  // academic=学业 / activity=活动 / other=未分类。周汇总表按这个汇总；管理里可自由改。
+  aspect    String   @default("other")
+  // 2026-12-25 新增：默认分值（可选）。null = 不自动带分值；填的是正整数，
+  // 实际加减由表单底部的「加分 / 减分」按钮决定（和 kind 一致）。
+  value     Int?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

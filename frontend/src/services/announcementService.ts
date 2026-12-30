@@ -9,11 +9,12 @@ export const createAnnouncement = (data: {
   content: string;
   type?: AnnouncementType;
   notify?: boolean;
+  pinned?: boolean;
 }) => request<Announcement>({ url: '/announcements', method: 'POST', data });
 
 export const updateAnnouncement = (
   id: number,
-  data: { title?: string; content?: string; type?: AnnouncementType },
+  data: { title?: string; content?: string; type?: AnnouncementType; pinned?: boolean },
 ) => request<Announcement>({ url: `/announcements/${id}`, method: 'PUT', data });
 
 export const deleteAnnouncement = (id: number) =>

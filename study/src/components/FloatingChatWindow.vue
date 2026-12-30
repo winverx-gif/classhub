@@ -70,6 +70,7 @@
         @login="$emit('login')"
         @recall="$emit('recall', $event)"
         @delete="$emit('delete', $event)"
+        @batch-delete="$emit('batch-delete', $event)"
         @ban="$emit('ban', $event)"
       />
     </div>
@@ -114,7 +115,7 @@ const props = defineProps({
   windowOrder: { type: Number, default: 1600 },
 })
 
-defineEmits(['close', 'login', 'ui-enter', 'ui-leave', 'focus', 'recall', 'delete', 'ban'])
+defineEmits(['close', 'login', 'ui-enter', 'ui-leave', 'focus', 'recall', 'delete', 'batch-delete', 'ban'])
 
 const STORAGE_KEY = 'study_floating_chat_layout'
 const MIN_WIDTH = 300

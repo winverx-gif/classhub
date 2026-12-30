@@ -1,4 +1,5 @@
 import { request } from './api';
+import type { ScoreAspect } from '../types';
 
 /**
  * 事由类型（2026-10-16 新增）—— **只分两类**：
@@ -14,6 +15,10 @@ export interface ScoreReason {
   text: string;
   sortOrder: number;
   kind: ScoreReasonKind;
+  /** 2026-12-16：默认归到哪个方面（纪律 / 卫生 / 课堂 / 学业 / 活动 / other） */
+  aspect: ScoreAspect;
+  /** 2026-12-25：默认分值（正整数）；null / 没填 = 不自动带分 */
+  value?: number | null;
 }
 
 /** 类型下拉的选项（管理界面、分组标题都用它） */
@@ -29,16 +34,40 @@ export const scoreReasonKindLabel = (kind: ScoreReasonKind): string =>
 export const fetchScoreReasons = () =>
   request<ScoreReason[]>({ url: '/score-reasons', method: 'GET' });
 
-/** 新增（需要「积分管理」权限）。不传类型就按「积极」 */
-export const createScoreReason = (text: string, kind: ScoreReasonKind = 'positive') =>
-  request<ScoreReason>({ url: '/score-reasons', method: 'POST', data: { text, kind } });
+/** 新增（需要「积分管理」权限）。不传类型就按「积极」，不传方面就按「其他」 */
+export const createScoreReason = (
+  text: string,
+  kind: ScoreReasonKind = 'positive',
+  aspect: ScoreAspect = 'other',
+  value?: number | null,
+) =>
+  request<ScoreReason>({
+    url: '/score-reasons',
+    method: 'POST',
+    data: { text, kind, aspect, ...(value !== undefined ? { value } : {}) },
+  });
 
-/** 改名 / 改类型（不传 kind = 只改名，类型保持原样） */
-export const updateScoreReason = (id: number, text: string, kind?: ScoreReasonKind) =>
+/**
+ * 改名 / 改类型 / 改方面。
+ * 不传 kind = 保持原类型；不传 aspect = 保持原方面（只改名时不会把归类弄丢）。
+ * 改方面时后端会把**本周已记的这条事由**一起挪到新方面。
+ */
+export const updateScoreReason = (
+  id: number,
+  text: string,
+  kind?: ScoreReasonKind,
+  aspect?: ScoreAspect,
+  value?: number | null,
+) =>
   request<ScoreReason>({
     url: `/score-reasons/${id}`,
     method: 'PUT',
-    data: kind ? { text, kind } : { text },
+    data: {
+      text,
+      ...(kind ? { kind } : {}),
+      ...(aspect ? { aspect } : {}),
+      ...(value !== undefined ? { value } : {}),
+    },
   });
 
 /** 删除 */

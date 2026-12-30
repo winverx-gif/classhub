@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/services/reportImage.test.js"
+    "test": "node --test \"src/**/*.test.js\" \"workers/*.test.js\""
   },
   "dependencies": {
     "@vueuse/core": "^10.1.2",

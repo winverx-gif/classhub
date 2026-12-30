@@ -38,7 +38,8 @@ export const assertAnnouncementCapability = (
 export const listAnnouncements = async (options?: { type?: string; limit?: number }) =>
   prisma.announcement.findMany({
     where: options?.type ? { type: options.type } : {},
-    orderBy: { createdAt: 'desc' },
+    // 2026-12-25：置顶公告排最前，其余保持最新在前
+    orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }],
     take: options?.limit ?? 100,
     include: { author: { select: { id: true, name: true } } },
   });
@@ -61,6 +62,8 @@ export const createAnnouncement = async (input: {
   title: string;
   content: string;
   type?: AnnouncementType;
+  /** 2026-12-25：置顶 */
+  pinned?: boolean;
   /** 2026-12-05：传 null = 系统自动发布（定时任务），界面上显示「系统」 */
   authorId: number | null;
   notify?: boolean;
@@ -72,6 +75,7 @@ export const createAnnouncement = async (input: {
       title: input.title,
       content: input.content,
       type,
+      pinned: input.pinned === true,
       authorId: input.authorId,
     },
     include: { author: { select: { id: true, name: true } } },
@@ -99,7 +103,13 @@ export const createAnnouncement = async (input: {
 
 export const updateAnnouncement = async (
   id: number,
-  input: { title?: string; content?: string; type?: AnnouncementType; authorId?: number },
+  input: {
+    title?: string;
+    content?: string;
+    type?: AnnouncementType;
+    pinned?: boolean;
+    authorId?: number;
+  },
 ) => {
   await getAnnouncement(id);
   return prisma.announcement.update({
@@ -108,6 +118,8 @@ export const updateAnnouncement = async (
       ...(input.title ? { title: input.title } : {}),
       ...(input.content ? { content: input.content } : {}),
       ...(input.type ? { type: input.type } : {}),
+      // 2026-12-25：false 也要写进去，才能「取消置顶」
+      ...(typeof input.pinned === 'boolean' ? { pinned: input.pinned } : {}),
       // 落款跟着最后编辑的人走（2026-09-24）
       ...(input.authorId ? { authorId: input.authorId } : {}),
     },

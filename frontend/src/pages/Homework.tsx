@@ -402,7 +402,7 @@ const Homework = () => {
   if (!allowed) {
     return (
       <MessageBar messageBarType={MessageBarType.warning} isMultiline>
-        你没有「作业布置」权限。这个功能给超级管理员（服主 / 班主任）和课代表使用，
+        你没有「作业布置」权限。这个功能给超级管理员（站长 / 班主任）和课代表使用，
         需要的话请班主任在「学生管理 / 教师管理 → 改资料 → 权限」里勾上「作业布置（全部科目）」
         或具体某一科（例如「语文作业布置」）。
       </MessageBar>

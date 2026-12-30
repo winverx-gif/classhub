@@ -16,17 +16,21 @@ import * as scoreReasonService from '../services/scoreReasonService';
 import type { ScoreReason, ScoreReasonKind } from '../services/scoreReasonService';
 import { confirmDialog } from '../utils/confirmDialog';
 import { getErrorMessage } from '../services/api';
+import { SCORE_ASPECTS, scoreAspectLabel } from '../utils/constants';
+import type { ScoreAspect } from '../types';
 import ScoreReasonManager from './ScoreReasonManager';
 
 interface Props {
   /** 常用事由清单（父组件拉好的） */
   reasons: ScoreReason[];
-  /** 点一下：把这条事由填进「加减分原因」输入框 */
-  onPick: (text: string) => void;
+  /** 点一下：把这条事由（和它的方面、默认分值）带进表单 */
+  onPick: (text: string, aspect: ScoreAspect, value?: number | null) => void;
   /** 增 / 删 / 改之后，让父组件重新拉一次清单 */
   onChanged: () => Promise<void> | void;
   /** 输入框里现在的文字：非空且不在清单里时，会出现「＋ 存为常用事由」 */
   currentText?: string;
+  /** 表单当前选中的方面：把手写事由存成常用事由时，就归到这个方面 */
+  currentAspect?: ScoreAspect | null;
   /** 有「积分管理」权限才能改名 / 删除 / 新增（没有就只能点选着用） */
   canManage?: boolean;
   label?: string;
@@ -46,6 +50,7 @@ const QuickReasonButtons = ({
   onPick,
   onChanged,
   currentText = '',
+  currentAspect = null,
   canManage = false,
   label = '常用事由',
 }: Props) => {
@@ -59,10 +64,14 @@ const QuickReasonButtons = ({
   const canAddCurrent = canManage && Boolean(text) && !reasons.some((reason) => reason.text === text);
 
   const addCurrent = async (kind: ScoreReasonKind) => {
+    if (!currentAspect) {
+      setError('先在上面选好这条积分属于哪个方面，再存成常用事由');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await scoreReasonService.createScoreReason(text, kind);
+      await scoreReasonService.createScoreReason(text, kind, currentAspect);
       await onChanged();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -108,6 +117,24 @@ const QuickReasonButtons = ({
     }
   };
 
+  /**
+   * 把一条事由移到另一个方面（2026-12-16）。
+   * 后端会把它**本周已记的积分记录**也一起挪过去，所以周汇总表的数会即时跟着变。
+   */
+  const changeAspect = async (reason: ScoreReason, aspect: ScoreAspect) => {
+    if (reason.aspect === aspect) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await scoreReasonService.updateScoreReason(reason.id, reason.text, undefined, aspect);
+      await onChanged();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const remove = async (reason: ScoreReason) => {
     const ok = await confirmDialog({
       title: '删除常用事由',
@@ -132,7 +159,7 @@ const QuickReasonButtons = ({
           {label}
         </Text>
         <Text variant="small" styles={{ root: { color: '#a19f9d' } }}>
-          {canManage ? '点一下直接用；小箭头可改名 / 删除 / 改积极消极' : '点一下直接用'}
+          {canManage ? '点一下直接用；小箭头可改名 / 删除 / 改方面 / 改积极消极' : '点一下直接用'}
         </Text>
         {canManage && (
           <DefaultButton
@@ -144,9 +171,9 @@ const QuickReasonButtons = ({
         )}
       </Stack>
 
-      {/* 手写的原因存进清单（2026-10-16）：两个按钮成对放下一行，换行时不会「分头行动」 */}
+      {/* 手写的原因存进清单（2026-10-16）；2026-12-16 起保存时带上当前选中的方面 */}
       {canAddCurrent && (
-        <Stack horizontal wrap tokens={{ childrenGap: 8 }}>
+        <Stack horizontal wrap verticalAlign="center" tokens={{ childrenGap: 8 }}>
           <DefaultButton
             text="＋ 存为积极事由"
             disabled={busy}
@@ -161,6 +188,11 @@ const QuickReasonButtons = ({
             title="把上面输入框里的原因存进「消极事由」（只能用于扣分）"
             onClick={() => void addCurrent('negative')}
           />
+          <Text variant="small" styles={{ root: { color: '#605e5c' } }}>
+            {currentAspect
+              ? `存进去会归到「${scoreAspectLabel(currentAspect)}」`
+              : '先在表单里选好方面，再存常用事由'}
+          </Text>
         </Stack>
       )}
 
@@ -181,12 +213,41 @@ const QuickReasonButtons = ({
           const items = reasons.filter((reason) => reason.kind === group.key);
           if (items.length === 0) return null;
           return (
-            <Stack key={group.key} horizontal wrap verticalAlign="center" tokens={{ childrenGap: 8 }}>
-              {/* flexBasis 100%：标题独占一行，按钮从最左边开始排（换行后也齐） */}
-              <Text variant="small" styles={{ root: { fontWeight: 600, color: group.color, flexBasis: '100%' } }}>
+            <Stack key={group.key} tokens={{ childrenGap: 6 }}>
+              {/* 类型标题独占一行；下面每个方面各占一行（未归类的老事由放「未分类」） */}
+              <Text variant="small" styles={{ root: { fontWeight: 600, color: group.color } }}>
                 {group.label}
               </Text>
-              {items.map((reason) => (
+              {[...SCORE_ASPECTS, { key: 'other' as const, label: '未分类' }].map((aspectGroup) => {
+                const aspectItems = items.filter(
+                  (reason) => (reason.aspect ?? 'other') === aspectGroup.key,
+                );
+                if (aspectItems.length === 0) return null;
+                return (
+                  <Stack
+                    key={aspectGroup.key}
+                    horizontal
+                    tokens={{ childrenGap: 8 }}
+                    styles={{ root: { alignItems: 'flex-start' } }}
+                  >
+                    <Text
+                      variant="small"
+                      styles={{
+                        root: { color: '#605e5c', fontWeight: 600, minWidth: 46, lineHeight: '32px' },
+                      }}
+                    >
+                      {aspectGroup.label}
+                    </Text>
+                    {/* 2026-12-16：按钮单独放一个可换行的列，这样换行后仍然和第一行按钮对齐
+                        （以前整行一起 wrap，换行会跑到方面标签下面） */}
+                    <Stack
+                      horizontal
+                      wrap
+                      verticalAlign="center"
+                      tokens={{ childrenGap: 8 }}
+                      styles={{ root: { flex: 1, minWidth: 0 } }}
+                    >
+                      {aspectItems.map((reason) => (
                 // 2026-09-23 修：以前用 Fluent 的「split 按钮」（文字 + 小箭头在一个按钮里），
                 // 手机上很容易点到箭头那半边，结果只弹出「改名 / 删除」而没把事由填进输入框。
                 // 现在拆成两个独立按钮：左边的大按钮 = 直接用这条事由；右边的箭头 = 改名 / 删除。
@@ -196,8 +257,16 @@ const QuickReasonButtons = ({
                 // 现在两个都写 height/minHeight 32 + boxSizing: border-box，边框算在高度里面，绝对齐平。
                 <Stack key={reason.id} horizontal tokens={{ childrenGap: 0 }} styles={{ root: { alignItems: 'stretch' } }}>
                   <DefaultButton
-                    text={reason.text}
-                    title="点一下就用这条事由"
+                    text={
+                      reason.value != null
+                        ? `${reason.text}（${reason.value} 分）`
+                        : reason.text
+                    }
+                    title={
+                      reason.value != null
+                        ? `点一下就用这条事由，并自动填入 ${reason.value} 分`
+                        : '点一下就用这条事由'
+                    }
                     styles={{
                       root: {
                         height: 32,
@@ -208,7 +277,7 @@ const QuickReasonButtons = ({
                         borderBottomRightRadius: canManage ? 0 : undefined,
                       },
                     }}
-                    onClick={() => onPick(reason.text)}
+                    onClick={() => onPick(reason.text, reason.aspect ?? 'other', reason.value ?? null)}
                   />
                   {canManage && (
                     <IconButton
@@ -216,8 +285,8 @@ const QuickReasonButtons = ({
                       // 我又用 iconProps 指定了一个 → 屏幕上就是两个箭头。
                       // 现在只用 menuIconProps（把那一个箭头定成 ChevronDown），不再写 iconProps。
                       menuIconProps={{ iconName: 'ChevronDown' }}
-                      title="改名 / 改积极消极 / 删除"
-                      ariaLabel={`${reason.text}：改名、改积极消极或删除`}
+                      title="改名 / 改方面 / 改积极消极 / 删除"
+                      ariaLabel={`${reason.text}：改名、改方面、改积极消极或删除`}
                       styles={{
                         root: {
                           height: 32,
@@ -234,6 +303,21 @@ const QuickReasonButtons = ({
                       }}
                       menuProps={{
                         items: [
+                          // 2026-12-16：把事由移到别的方面（本周已记的积分也会一起挪过去）
+                          {
+                            key: 'move-aspect',
+                            text: '移到别的方面',
+                            iconProps: { iconName: 'MoveToFolder' },
+                            subMenuProps: {
+                              items: SCORE_ASPECTS.filter(
+                                (item) => item.key !== (reason.aspect ?? 'other'),
+                              ).map((item) => ({
+                                key: `aspect-${item.key}`,
+                                text: item.label,
+                                onClick: () => void changeAspect(reason, item.key),
+                              })),
+                            },
+                          },
                           // 2026-10-16：直接列出「改成另一半」，一下就能把归错类的事由搬过去
                           reason.kind === 'positive'
                             ? { key: 'to-negative', text: '改为消极事由（只能扣分）', iconProps: { iconName: 'Switch' } }
@@ -257,8 +341,12 @@ const QuickReasonButtons = ({
                       }}
                     />
                   )}
-                </Stack>
-              ))}
+                        </Stack>
+                      ))}
+                    </Stack>
+                  </Stack>
+                );
+              })}
             </Stack>
           );
         })}

@@ -12,4 +12,4 @@
  *
  * 换 CDN 时只改这里（构建时也可以用 VITE_ASSET_BASE 覆盖）。
  */
-export const ASSET_BASE = import.meta.env.VITE_ASSET_BASE || 'https://classhub-assets.pages.dev'
+export const ASSET_BASE = import.meta.env?.VITE_ASSET_BASE || 'https://classhub-assets.pages.dev'

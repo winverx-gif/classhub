@@ -179,7 +179,7 @@ export const login = async (
 
   if (candidates.length === 0) {
     ipThrottle.recordFailure(ipKey);
-    throw ApiError.unauthorized('没有找到这个名字 / ID，检查一下有没有打错字，或找班主任确认');
+    throw ApiError.unauthorized('没有找到这个名字 / ID，检查一下有没有打错字，或找站长/班主任确认');
   }
 
   // 用「账号 id」计数：同一个人的姓名、ID、学号算同一把锁，防止换个写法绕过
@@ -222,9 +222,9 @@ export const login = async (
   ipThrottle.assertAllowed(ipKey);
 
   if (candidates.length > 1) {
-    throw ApiError.unauthorized('班里有多位同学叫这个名字，密码也不对——请改用学号登录，或找班主任重置密码');
+    throw ApiError.unauthorized('班里有多位同学叫这个名字，密码也不对——请改用学号登录，或找站长/班主任重置密码');
   }
-  throw ApiError.unauthorized('密码不对，再试一次（忘了密码可以找班主任重置）');
+  throw ApiError.unauthorized('密码不对，再试一次（忘了密码可以找站长/班主任重置）');
 };
 
 /** 学生自己修改昵称(ID) / 头像 */
@@ -272,6 +272,17 @@ export const getMe = async (userId: number) => {
   const user = await prisma.user.findUnique({ where: { id: userId }, include: { group: true } });
   if (!user) throw ApiError.notFound('用户不存在');
   return toPublicUser(user);
+};
+
+/**
+ * 2026-12-25：按活动自动续期。
+ * 只重新签发同一张登录凭证（不改 sessionVersion，所以不会把当前设备踢下线），
+ * 也不发登录提醒 / 不中断实时连接。
+ */
+export const refreshSession = async (userId: number) => {
+  const user = await prisma.user.findUnique({ where: { id: userId }, include: { group: true } });
+  if (!user) throw ApiError.notFound('用户不存在');
+  return { token: signToken(toPayload(user)) };
 };
 
 /**

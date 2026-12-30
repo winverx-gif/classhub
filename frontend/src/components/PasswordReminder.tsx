@@ -118,7 +118,7 @@ const PasswordReminder = () => {
         />
 
         <Text variant="small" styles={{ root: { color: '#605e5c' } }}>
-          改完马上就能继续用，不用重新登录；忘了新密码可以找班主任在「学生管理」里重置。
+          改完马上就能继续用，不用重新登录；忘了新密码可以找站长/班主任在「学生管理」里重置。
         </Text>
       </Stack>
 

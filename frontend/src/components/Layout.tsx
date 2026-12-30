@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   DefaultButton,
@@ -44,7 +44,7 @@ interface NavItem {
   capability?: string;
   /** 满足其中任意一个权限即可显示 */
   anyCapability?: string[];
-  /** 只有超级管理员（服主 / 班主任）能看到的菜单 */
+  /** 只有超级管理员（站长 / 班主任）能看到的菜单 */
   superAdminOnly?: boolean;
   /** 2026-11-27：不在本站路由里的页面（自习室），点开新标签页 */
   newTab?: boolean;
@@ -63,6 +63,43 @@ const NAV_GROUP_LABEL: Record<NavGroupKey, string> = {
 };
 
 const NAV_GROUP_ORDER: NavGroupKey[] = ['main', 'class', 'score', 'tools', 'admin', 'mine'];
+
+/** 2026-12-25：记住侧栏分组有没有展开（站长要求「记忆选项卡展开/收回」） */
+const NAV_GROUP_STORAGE_KEY = 'class-manager-nav-group-open';
+const NAV_ADMIN_TOGGLED_STORAGE_KEY = 'class-manager-nav-admin-toggled';
+const DEFAULT_NAV_GROUP_OPEN: Record<NavGroupKey, boolean> = {
+  main: true,
+  class: true,
+  score: true,
+  tools: true,
+  admin: false,
+  mine: true,
+};
+
+const readStoredNavGroupOpen = (): Record<NavGroupKey, boolean> => {
+  try {
+    const raw = window.localStorage.getItem(NAV_GROUP_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_NAV_GROUP_OPEN };
+    const parsed = JSON.parse(raw) as Partial<Record<NavGroupKey, unknown>>;
+    return NAV_GROUP_ORDER.reduce(
+      (result, key) => ({
+        ...result,
+        [key]: typeof parsed[key] === 'boolean' ? (parsed[key] as boolean) : DEFAULT_NAV_GROUP_OPEN[key],
+      }),
+      { ...DEFAULT_NAV_GROUP_OPEN },
+    );
+  } catch {
+    return { ...DEFAULT_NAV_GROUP_OPEN };
+  }
+};
+
+const readStoredAdminToggled = (): boolean => {
+  try {
+    return window.localStorage.getItem(NAV_ADMIN_TOGGLED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 /**
  * pathname 应该高亮哪个菜单项（2026-12-10）
@@ -153,18 +190,27 @@ const Layout = () => {
   const [navOpen, setNavOpen] = useState(false);
   // 2026-11-26：分组展开状态。除「管理」外默认全展开；
   // 不传 isExpanded 时 Fluent 的分组默认是收起的，菜单会变成一排光秃秃的标题。
-  const [groupOpen, setGroupOpen] = useState<Record<NavGroupKey, boolean>>({
-    main: true,
-    class: true,
-    score: true,
-    tools: true,
-    admin: false,
-    mine: true,
-  });
+  const [groupOpen, setGroupOpen] = useState<Record<NavGroupKey, boolean>>(readStoredNavGroupOpen);
   /** 2026-12-10 修：在「管理」页时曾经强制展开、且禁止收起（怕把当前页藏起来）。
       结果是在管理页点过菜单后，这一组再也收不回去。现在记一个「用户手动开合过」的标记：
       没手动点过 → 在管理页自动展开；手动点过 → 完全听用户的。 */
-  const [adminToggled, setAdminToggled] = useState(false);
+  const [adminToggled, setAdminToggled] = useState(readStoredAdminToggled);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(groupOpen));
+    } catch {
+      /* 无痕模式 / 存储被禁用时忽略，退化成不记忆 */
+    }
+  }, [groupOpen]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(NAV_ADMIN_TOGGLED_STORAGE_KEY, adminToggled ? '1' : '0');
+    } catch {
+      /* 同上 */
+    }
+  }, [adminToggled]);
   /** 在线名单面板 */
   const [onlineOpen, setOnlineOpen] = useState(false);
   const isMobile = useIsMobile();

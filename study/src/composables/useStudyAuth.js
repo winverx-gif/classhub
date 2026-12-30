@@ -17,6 +17,9 @@ const username = ref('')
 const userId = ref('')
 const permissions = ref([])
 const loaded = ref(false)
+const sessionExpired = ref(false)
+const tokenUserChanged = ref(false)
+const previousTokenUserId = ref('')
 
 /** 解析 JWT 的 payload（不验签，验签由服务端做；这里只为了拿 id 和过期时间） */
 const decodePayload = (value) => {
@@ -51,8 +54,6 @@ export const getTokenUserId = (value) => {
 
 export function useStudyAuth() {
   const isLoggedIn = computed(() => !!token.value)
-  const sessionExpired = ref(false)
-  const tokenUserChanged = ref(false)
 
   const getAuthHeaders = () => ({
     'Content-Type': 'application/json',
@@ -92,16 +93,28 @@ export function useStudyAuth() {
   }
 
   const logout = async () => {
-    try {
-      await fetch('/api/auth/logout', { method: 'POST', headers: getAuthHeaders() })
-    } catch {
-      /* 主站没有这个接口也无所谓，本地清掉就行 */
-    }
+    const logoutToken = token.value
+    // 先清本地身份，别让用户盯着一个“还没退掉”的页面等网络。
     token.value = ''
     username.value = ''
     userId.value = ''
+    tokenUserChanged.value = false
+    previousTokenUserId.value = ''
+    permissions.value = []
+    sessionExpired.value = false
     localStorage.removeItem(TOKEN_KEY)
+    if (logoutToken) {
+      try {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${logoutToken}` },
+        })
+      } catch {
+        /* 主站没有这个接口也无所谓，本地清掉就行 */
+      }
+    }
     window.location.href = '/login'
+    return true
   }
 
   const markSessionExpired = () => {
@@ -115,11 +128,12 @@ export function useStudyAuth() {
 
   const clearTokenUserChanged = () => {
     tokenUserChanged.value = false
+    previousTokenUserId.value = ''
   }
 
   const isTokenExpired = () => {
     const payload = decodePayload(token.value)
-    if (!payload?.exp) return true
+    if (!payload || typeof payload.exp !== 'number') return true
     return payload.exp < Math.floor(Date.now() / 1000)
   }
 
@@ -127,7 +141,14 @@ export function useStudyAuth() {
     // 主站换了账号（同一个浏览器）→ 这里跟着刷新
     const onStorage = (event) => {
       if (event.key !== TOKEN_KEY) return
-      token.value = event.newValue || ''
+      const previousId = getTokenUserId(token.value) || userId.value
+      const nextToken = event.newValue || ''
+      const nextId = getTokenUserId(nextToken)
+      token.value = nextToken
+      if (previousId && nextId && previousId !== nextId) {
+        tokenUserChanged.value = true
+        previousTokenUserId.value = previousId
+      }
       if (!token.value) {
         sessionExpired.value = true
         return
@@ -150,6 +171,7 @@ export function useStudyAuth() {
     permissions,
     loaded,
     tokenUserChanged,
+    previousTokenUserId,
     sessionExpired,
     isLoggedIn,
     login,

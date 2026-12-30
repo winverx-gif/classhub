@@ -3,7 +3,7 @@ import { avatarUrlOf, groupAvatarUrlOf } from '../utils/avatar';
 import prisma from '../utils/prisma';
 import { ApiError } from '../utils/http';
 import { emitToGroup, emitToUser } from '../socket';
-import { getWeekStart, getSemesterWeekNumber, TEACHER_SUBJECT_LABEL } from '../utils/constants';
+import { getWeekStart, getSemesterWeekNumber, normalizeScoreAspect, TEACHER_SUBJECT_LABEL } from '../utils/constants';
 import { createNotification } from './notificationService';
 import { applyRanks, compareStudentId, groupRankKey, sortGroups } from '../utils/ranking';
 import {
@@ -13,7 +13,8 @@ import {
   setAutoSettle,
   setSkipWeeks,
 } from './settingService';
-import { LeaderboardRow, GroupLeaderboardRow } from '../types';
+import { ensureScoreAspectMigration } from './scoreReasonService';
+import { LeaderboardRow, GroupLeaderboardRow, ScoreAspect } from '../types';
 
 export interface ScoreFilters {
   groupId?: number;
@@ -64,7 +65,7 @@ export const assertCanViewDetail = async (
     requester.capabilities ?? [],
   );
   if (!allowed) {
-    throw ApiError.forbidden('积分明细只能看自己的和本组同学的（要看别人的明细请找班主任）');
+    throw ApiError.forbidden('积分明细只能看自己的和本组同学的（要看别人的明细请找站长/班主任）');
   }
 };
 
@@ -134,6 +135,18 @@ export const listScores = async (filters: ScoreFilters) => {
   };
 };
 
+/**
+ * 决定一条积分的方面：
+ *   · 前端传了（正常情况）就按传的；
+ *   · 没传（旧页面缓存 / 老脚本）就按这条事由在常用事由里的方面；
+ *   · 都没有就放 other。
+ */
+const resolveScoreAspect = async (reason: string, requested?: unknown): Promise<ScoreAspect> => {
+  if (requested !== undefined && requested !== null) return normalizeScoreAspect(requested);
+  const found = await prisma.scoreReason.findUnique({ where: { text: reason.trim() }, select: { aspect: true } });
+  return normalizeScoreAspect(found?.aspect);
+};
+
 /** 新增一条积分记录（正数加分 / 负数减分），并实时广播 */
 export const createScore = async (input: {
   userId: number;
@@ -142,6 +155,7 @@ export const createScore = async (input: {
   reason: string;
   operatorId: number;
   groupId?: number | null;
+  aspect?: ScoreAspect | null;
 }) => {
   if (input.value === 0) throw ApiError.badRequest('分值不能为 0');
 
@@ -154,6 +168,8 @@ export const createScore = async (input: {
   const groupId = input.groupId ?? target.groupId;
   if (!groupId) throw ApiError.badRequest('该学生尚未加入任何小组，请先分组后再计分');
 
+  const aspect = await resolveScoreAspect(input.reason, input.aspect);
+
   const record = await prisma.scoreRecord.create({
     data: {
       userId: input.userId,
@@ -161,6 +177,7 @@ export const createScore = async (input: {
       value: input.value,
       subject: input.subject,
       reason: input.reason,
+      aspect,
       operatorId: input.operatorId,
       weekStart: getWeekStart(),
     },
@@ -212,6 +229,7 @@ export const createScoresBatch = async (input: {
   subject: TeacherSubject;
   reason: string;
   operatorId: number;
+  aspect?: ScoreAspect | null;
 }) => {
   if (input.value === 0) throw ApiError.badRequest('分值不能为 0');
 
@@ -236,6 +254,7 @@ export const createScoresBatch = async (input: {
   }
 
   const weekStart = getWeekStart();
+  const aspect = await resolveScoreAspect(input.reason, input.aspect);
   await prisma.scoreRecord.createMany({
     data: users.map((user) => ({
       userId: user.id,
@@ -243,6 +262,7 @@ export const createScoresBatch = async (input: {
       value: input.value,
       subject: input.subject,
       reason: input.reason,
+      aspect,
       operatorId: input.operatorId,
       weekStart,
     })),
@@ -600,46 +620,68 @@ export const getLeaderboard = async (options?: { limit?: number; groupId?: numbe
  * 统计范围 = 还没结算（archived=false）的记录，结算一次就清零重算。
  */
 export const getGroupLeaderboard = async (): Promise<GroupLeaderboardRow[]> => {
-  const [groups, agg, deductions] = await Promise.all([
+  // 2026-12-16：第一次用新版时按「常用事由」把老记录补上方面（幂等，失败也不影响榜单）
+  await ensureScoreAspectMigration();
+
+  const [groups, aspectAgg, deductionAgg] = await Promise.all([
     prisma.group.findMany({
       select: { id: true, name: true, avatar: true, _count: { select: { members: true } } },
     }),
+    // 按「小组 × 方面」汇总；周汇总表直接用它，组总分由各方面相加得到
     prisma.scoreRecord.groupBy({
-      by: ['groupId'],
+      by: ['groupId', 'aspect'],
       where: { archived: false },
       _sum: { value: true },
     }),
     // 本周的扣分记录（value < 0），用来判断「这个组有没有被扣过分」
-    prisma.scoreRecord.findMany({
+    prisma.scoreRecord.groupBy({
+      by: ['groupId'],
       where: { archived: false, value: { lt: 0 } },
-      select: { groupId: true, value: true },
+      _sum: { value: true },
     }),
   ]);
 
-  const scoreMap = new Map(agg.map((a) => [a.groupId, a._sum.value ?? 0]));
-  const deductionMap = new Map<number, number>();
-  deductions.forEach((row) => deductionMap.set(row.groupId, (deductionMap.get(row.groupId) ?? 0) + row.value));
+  const emptyAspects = (): Record<ScoreAspect, number> => ({
+    discipline: 0,
+    hygiene: 0,
+    classroom: 0,
+    academic: 0,
+    activity: 0,
+    other: 0,
+  });
 
-  const rows = groups
-    .map((g) => {
-      const deductionTotal = deductionMap.get(g.id) ?? 0;
-      return {
-        groupId: g.id,
-        groupName: g.name,
-        // 2026-09-28（站长第 5 条）：小组榜也要给小组头像。列表只给带指纹的地址，不传 base64
-        avatarUrl: groupAvatarUrlOf(g.id, g.avatar),
-        memberCount: g._count.members,
-        score: scoreMap.get(g.id) ?? 0,
-        deductionTotal,
-        hasDeduction: deductionTotal < 0,
-      };
-    })
-    ;
+  const aspectMap = new Map<number, Record<ScoreAspect, number>>();
+  for (const row of aspectAgg) {
+    const aspects = aspectMap.get(row.groupId) ?? emptyAspects();
+    const aspect = normalizeScoreAspect(row.aspect);
+    aspects[aspect] += row._sum.value ?? 0;
+    aspectMap.set(row.groupId, aspects);
+  }
+
+  const deductionMap = new Map<number, number>();
+  deductionAgg.forEach((row) => deductionMap.set(row.groupId, row._sum.value ?? 0));
+
+  const rows = groups.map((g) => {
+    const deductionTotal = deductionMap.get(g.id) ?? 0;
+    const aspects = aspectMap.get(g.id) ?? emptyAspects();
+    const score = Object.values(aspects).reduce((sum, value) => sum + value, 0);
+    return {
+      groupId: g.id,
+      groupName: g.name,
+      // 2026-09-28（站长第 5 条）：小组榜也要给小组头像。列表只给带指纹的地址，不传 base64
+      avatarUrl: groupAvatarUrlOf(g.id, g.avatar),
+      memberCount: g._count.members,
+      score,
+      deductionTotal,
+      hasDeduction: deductionTotal < 0,
+      aspects,
+    };
+  });
 
   // 排序 + 名次统一走 utils/ranking（和「我的小组 → 小组排名」共用同一份口径）
   // 2026-09-30（站长第 4 条）：一条积分记录都没有时按 1、2、3… 顺序给，不能都并列第 1，
   // 否则领奖台会把整个列表吞掉（「暂无排名」只留给「我的小组」）。
-  return applyRanks(sortGroups(rows), groupRankKey, agg.length === 0);
+  return applyRanks(sortGroups(rows), groupRankKey, aspectAgg.length === 0);
 };
 
 /** 历史排行榜存档列表（2026-09-23 起只返回摘要）
@@ -747,7 +789,7 @@ export const assertCanViewGroupDetail = async (
     caps.includes('score:manage') ||
     caps.includes('feedback:manage') ||
     (Boolean(me?.groupId) && me?.groupId === groupId);
-  if (!allowed) throw ApiError.forbidden('小组明细只能看本组的；要看别组请找班主任');
+  if (!allowed) throw ApiError.forbidden('小组明细只能看本组的；要看别组请找站长/班主任');
 };
 
 /**

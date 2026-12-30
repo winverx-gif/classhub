@@ -13,6 +13,8 @@ const bodySchema = z.object({
   content: z.string().min(1, '请填写内容').max(4000),
   type: z.enum(['normal', 'important', 'duty', 'homework']).optional(),
   notify: z.boolean().optional(),
+  // 2026-12-25：置顶（只改置顶时也可以单独传）
+  pinned: z.boolean().optional(),
 });
 
 // 查看：所有登录用户

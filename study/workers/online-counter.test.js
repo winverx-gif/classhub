@@ -477,3 +477,53 @@ test('统计接口带上合法令牌时返回本人聚合结果', async () => {
     daysTogether: 4,
   })
 })
+
+test('共享地名表覆盖的国家可以通过位置校验', async t => {
+  t.mock.method(Date, 'now', () => NOW)
+  const db = createDb()
+  const { counter, sender, peer } = setup({ db })
+
+  await counter.handleChatMessage(sender, { content: '来自白俄罗斯', location: '白俄罗斯' })
+
+  assert.equal(peer.sent[0].message.location, '白俄罗斯')
+})
+
+test('表外的位置文本会被替换', async t => {
+  t.mock.method(Date, 'now', () => NOW)
+  const db = createDb()
+  const { counter, sender, peer } = setup({ db })
+
+  await counter.handleChatMessage(sender, { content: '随便写的位置', location: '随便写的位置' })
+
+  assert.equal(peer.sent[0].message.location, '黑客-艾鲁迪克')
+})
+
+test('导入路由转发与在线计数及 D1 状态完全隔离，且主模块不再导出解析函数', async () => {
+  const exportsObj = await import('./online-counter.js')
+  assert.equal('parseSpotifyEmbed' in exportsObj, false)
+  assert.equal('pickBestMatch' in exportsObj, false)
+
+  let doTouched = false
+  let dbTouched = false
+  const env = {
+    ONLINE_COUNTER: {
+      idFromName() { doTouched = true },
+      get() { doTouched = true },
+    },
+    CHAT_DB: {
+      prepare() { dbTouched = true },
+    },
+  }
+
+  const res = await worker.fetch(
+    new Request('https://online.example.com/import/spotify?id=invalid', {
+      headers: { Origin: ALLOWED_ORIGIN },
+    }),
+    env
+  )
+
+  assert.equal(res.status, 400)
+  assert.equal(res.headers.get('Access-Control-Allow-Origin'), ALLOWED_ORIGIN)
+  assert.equal(doTouched, false)
+  assert.equal(dbTouched, false)
+})

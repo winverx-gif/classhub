@@ -47,7 +47,7 @@ const mailer = require(mailerPath);
 const status = mailer.describeMailConfig();
 if (!status.enabled) {
   bad('没开启：SMTP_HOST / SMTP_USER / SMTP_PASS 至少有一项是空的');
-  info('这种情况下网站上的「忘记密码？」入口会自动收起，学生只会看到「找班主任重置」');
+  info('这种情况下网站上的「忘记密码？」入口会自动收起，学生只会看到「找站长/班主任重置」');
   info('开启方法：项目根目录跑一次 setup-smtp.ps1，然后重启后端');
   info('（或者手动在 backend\\.env 里填 SMTP_HOST / SMTP_PORT / SMTP_SECURE / SMTP_USER / SMTP_PASS）');
 } else {
@@ -152,7 +152,7 @@ const email = (process.argv[2] || '').trim().toLowerCase();
   info('  powershell -ExecutionPolicy Bypass -File .\\start-prod.ps1 -Rebuild');
   info('· 网页测试时不要在**已登录**状态下打开 /forgot（会自动跳回首页）——先退出登录');
   info('· 验证码 10 分钟内有效、只保留最新一条；同一邮箱 60 秒才能再发一次');
-  info('· 同一个账号 24 小时最多成功重置 3 次（额度用完提示找班主任）');
+  info('· 同一个账号 24 小时最多成功重置 3 次（额度用完提示找站长/班主任）');
   info('· 页面上如果写「班主任还没有配置发信邮箱」= 后端没读到 SMTP 配置（多半没重启）');
   console.log('');
 

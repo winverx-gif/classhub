@@ -28,6 +28,12 @@ export type TeacherSubject =
   | 'BIOLOGY'
   | 'OTHER';
 
+/**
+ * 积分所属方面（2026-12-16 新增）：周汇总表的五列 + other（老记录 / 还没归类）。
+ * 和后端 types/index.ts 的 ScoreAspect 保持一致。
+ */
+export type ScoreAspect = 'discipline' | 'hygiene' | 'classroom' | 'academic' | 'activity' | 'other';
+
 export type AnnouncementType = 'normal' | 'important' | 'duty' | 'homework';
 
 export interface User {
@@ -262,6 +268,81 @@ export interface GroupLeaderboardRow {
   deductionTotal: number;
   /** 本周有没有扣分记录（并列时「没扣分」的组排前面） */
   hasDeduction: boolean;
+  /**
+   * 2026-12-16：本周各方面原始总分（不是平均分）。
+   * 周汇总表直接显示原始总分；只有「本周总分」展示时除以 memberCount 得到本周均分。
+   * other = 还没归类的记录。
+   */
+  aspects: Record<ScoreAspect, number>;
+}
+
+/* ---------------- 2026-12-16 深夜：标兵 / 之星评选 ---------------- */
+
+export type GroupAwardKey = 'discipline' | 'hygiene';
+export type StudentAwardKey = 'discipline' | 'hygiene' | 'progress' | 'academic' | 'dedication';
+
+export interface AwardPerson {
+  id: number;
+  name: string;
+  studentId: string;
+}
+
+export interface GroupAwardWinner {
+  groupId: number;
+  groupName: string;
+  leader: AwardPerson | null;
+  /** 全部组员（含组长；展示时按 id 去重） */
+  members: AwardPerson[];
+  value: number;
+  totalScore: number;
+  deductionTotal: number;
+}
+
+export interface StudentAwardWinner {
+  userId: number;
+  name: string;
+  studentId: string;
+  groupId: number | null;
+  groupName: string | null;
+  value: number;
+  totalScore: number;
+  deductionTotal: number;
+  /** 仅奋进之星：上一轮个人总分 */
+  previousTotal?: number;
+  /** 仅奉献之星：卫生和活动两个组成分 */
+  hygiene?: number;
+  activity?: number;
+}
+
+export interface GroupAwardSlot {
+  key: GroupAwardKey;
+  label: string;
+  winner: GroupAwardWinner | null;
+}
+
+export interface StudentAwardSlot {
+  key: StudentAwardKey;
+  label: string;
+  winner: StudentAwardWinner | null;
+}
+
+export interface AwardSnapshot {
+  version: number;
+  generatedAt: string;
+  weekStart: string;
+  weekNumber: number;
+  groupAwards: GroupAwardSlot[];
+  studentAwards: StudentAwardSlot[];
+}
+
+export interface SettledAwardSnapshot extends AwardSnapshot {
+  archiveId: number;
+  settledAt: string;
+}
+
+export interface AwardsOverview {
+  current: AwardSnapshot;
+  lastSettled: SettledAwardSnapshot | null;
 }
 
 /** 积分结算设置（2026-09-23 新增：默认手动结算） */
@@ -305,6 +386,8 @@ export interface WeeklyArchive {
     generatedAt: string;
     weekStart: string;
     weekNumber: number;
+    /** 2026-12-16 深夜：该次结算定格的标兵 / 之星（老存档没有） */
+    awards?: AwardSnapshot;
     groups: {
       id: number;
       name: string;
@@ -319,6 +402,8 @@ export interface Announcement {
   title: string;
   content: string;
   type: AnnouncementType;
+  /** 2026-12-25：置顶（列表里排最前面） */
+  pinned: boolean;
   createdAt: string;
   /** 2026-12-05：系统自动发布的公告（每周结算）没有作者 → null */
   authorId: number | null;

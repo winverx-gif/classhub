@@ -99,9 +99,13 @@ const toDto = (row: {
 export const getDutyNotice = async (): Promise<string> =>
   (await getSetting(DUTY_NOTICE_KEY, DEFAULT_DUTY_NOTICE)) ?? DEFAULT_DUTY_NOTICE;
 
-/** 本周值日总览：值日小组 + 室内/室外每一行 + 生成的文字 */
-export const getCurrentDuty = async (groupId?: number) => {
-  const weekStart = getWeekStart();
+/**
+ * 本周值日总览：值日小组 + 室内/室外每一行 + 生成的文字。
+ * 2026-12-25：可传 weekStart 指定要查看/编辑的那一周 —— 值日页在周末会传下周的周一，
+ * 这样周末排的下周值日不会到周一 00:00 突然变成「未安排」；不传仍按本周（首页等旧调用不受影响）。
+ */
+export const getCurrentDuty = async (groupId?: number, weekStartParam?: string | Date) => {
+  const weekStart = weekStartParam ? toWeekStart(weekStartParam) : getWeekStart();
   // 2026-09-28：对外显示的周次改成「开学第几周」（首页「本周值日小组」、值日公告都用它）
   const semesterStart = await getSemesterStart();
   const weekNumber = getSemesterWeekNumber(weekStart, semesterStart);
@@ -261,7 +265,7 @@ export const saveAssignments = async (input: SaveAssignmentsInput) => {
 
   emitToAll('duty:updated', { startDate: startDate.toISOString(), groups: [group.name] });
 
-  return { ...(await getCurrentDuty(input.groupId)), text };
+  return { ...(await getCurrentDuty(input.groupId, startDate)), text };
 };
 
 /**
@@ -316,8 +320,12 @@ export const publishDutyAnnouncement = async (
   });
 };
 
-/** 把某组设为本周值日小组：空的话自动把组内成员填进室内 */
-export const applyDutyForGroup = async (groupId: number, operatorId?: number) => {
+/** 把某组设为值日小组：空的话自动把组内成员填进室内；weekStart 可指定周（周末排下周用） */
+export const applyDutyForGroup = async (
+  groupId: number,
+  operatorId?: number,
+  weekStartParam?: string | Date,
+) => {
   const group = await prisma.group.findUnique({
     where: { id: groupId },
     include: {
@@ -329,10 +337,10 @@ export const applyDutyForGroup = async (groupId: number, operatorId?: number) =>
   // 2026-10-16：组员按学号数值排
   group.members = sortByStudentId(group.members, (m) => m.studentId);
 
-  const startDate = getWeekStart();
+  const startDate = weekStartParam ? toWeekStart(weekStartParam) : getWeekStart();
   const weekNumber = getWeekNumber(startDate);
 
-  // 本周的值日小组记录只保留这一个组
+  // 这一周的值日小组记录只保留这一个组
   await prisma.dutyRecord.deleteMany({ where: { startDate } });
   for (const location of ['indoor', 'outdoor'] as const) {
     await prisma.dutyRecord.create({
@@ -369,9 +377,10 @@ export const applyDutyForGroup = async (groupId: number, operatorId?: number) =>
   );
 
   const members = await prisma.user.findMany({ where: { groupId }, select: { id: true } });
+  const weekWord = startDate.getTime() > getWeekStart().getTime() ? '下周' : '本周';
   await createNotifications(
     members.map((m) => m.id),
-    `本周轮到你们组值日（${startDate.toLocaleDateString('zh-CN')} 起），请查看值日安排。`,
+    `${weekWord}轮到你们组值日（${startDate.toLocaleDateString('zh-CN')} 起），请查看值日安排。`,
     { type: 'score' },
   );
   await publishDutyAnnouncement(groupId, startDate, text, operatorId);
@@ -392,8 +401,8 @@ export const applyDutyForGroup = async (groupId: number, operatorId?: number) =>
  *
  * 想重排就正常走「设为本周值日小组」，完全不会受这次删除影响。
  */
-export const undoRotation = async (_operatorId?: number) => {
-  const weekStart = getWeekStart();
+export const undoRotation = async (_operatorId?: number, weekStartParam?: string | Date) => {
+  const weekStart = weekStartParam ? toWeekStart(weekStartParam) : getWeekStart();
 
   const records = await prisma.dutyRecord.findMany({
     where: { startDate: weekStart },
@@ -404,10 +413,21 @@ export const undoRotation = async (_operatorId?: number) => {
   const [removedAssignments, removedRecords, removedAnnouncements] = await Promise.all([
     prisma.dutyAssignment.deleteMany({ where: { weekStart } }),
     prisma.dutyRecord.deleteMany({ where: { startDate: weekStart } }),
-    prisma.announcement.deleteMany({ where: { type: 'duty', createdAt: { gte: weekStart } } }),
+    // 2026-12-25：周末提前排下周时，值日公告会在上周六 / 日就发布；删除时往前多算两天，
+    // 否则撤销下周值日会留下一条「还在说这周值日」的公告。
+    prisma.announcement.deleteMany({
+      where: {
+        type: 'duty',
+        createdAt: {
+          gte: new Date(weekStart.getTime() - 2 * 86400000),
+          lt: new Date(weekStart.getTime() + 7 * 86400000),
+        },
+      },
+    }),
   ]);
 
   // 告诉被删掉的那几个组「这周不用你们值日了」，免得他们还挂着
+  const weekWord = weekStart.getTime() > getWeekStart().getTime() ? '下周' : '本周';
   if (groupIds.length > 0) {
     const members = await prisma.user.findMany({
       where: { groupId: { in: groupIds } },
@@ -417,7 +437,7 @@ export const undoRotation = async (_operatorId?: number) => {
       const ids = members.filter((m) => m.groupId === id).map((m) => m.id);
       if (ids.length === 0) continue;
       // eslint-disable-next-line no-await-in-loop
-      await createNotifications(ids, '本周值日安排已撤销（暂时没有值日小组）。', { type: 'duty' });
+      await createNotifications(ids, `${weekWord}值日安排已撤销（暂时没有值日小组）。`, { type: 'duty' });
       emitToGroup(id, 'duty:updated', { startDate: weekStart.toISOString(), groups: [] });
     }
   }

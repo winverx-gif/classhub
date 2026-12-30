@@ -1,7 +1,19 @@
+import { LOCATION_WHITELIST } from '../src/data/locations.js'
+import {
+  BROWSER_UA,
+  PLAYLIST_ID_PATTERN,
+  getCorsHeaders,
+  isOriginAllowed,
+  jsonResponse,
+  withCors,
+} from './http.js'
+import {
+  handlePlaylistImportRequest,
+  isPlaylistImportPath,
+} from './playlist-import.js'
 const CHAT_ROOM_ID = 'global'
 const MAX_USERNAME_LENGTH = 40
 const MAX_MESSAGE_LENGTH = 500
-const MAX_LOCATION_LENGTH = 20
 const HISTORY_PAGE_SIZE = 50
 const HISTORY_PAGE_LIMIT = 100
 const CHAT_THROTTLE_MS = 1500
@@ -9,24 +21,7 @@ const HISTORY_THROTTLE_MS = 400
 const TOKEN_EXPIRY_SECONDS = 30 * 24 * 60 * 60
 const CLOCK_SKEW_TOLERANCE_SECONDS = 60
 const CLIENT_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/
-// 客户端据此决定能不能依赖 ack 重发。没有握手的老客户端会忽略这条消息。
 const SERVER_CAPS = ['client_id_v1', 'chat_ack_v1']
-
-const LOCATION_WHITELIST = new Set([
-  '北京', '天津', '河北', '山西', '内蒙古', '辽宁', '吉林', '黑龙江',
-  '上海', '江苏', '浙江', '安徽', '福建', '江西', '山东', '河南',
-  '湖北', '湖南', '广东', '广西', '海南', '重庆', '四川', '贵州',
-  '云南', '陕西', '甘肃', '青海', '宁夏', '新疆', '西藏',
-  '中国台湾', '中国香港', '中国澳门', '中国',
-  '美国', '日本', '韩国', '英国', '德国', '法国', '澳大利亚', '加拿大',
-  '新加坡', '马来西亚', '泰国', '越南', '菲律宾', '印尼', '印度', '俄罗斯',
-  '巴西', '墨西哥', '意大利', '西班牙', '荷兰', '瑞典', '瑞士', '新西兰',
-  '阿联酋', '沙特', '南非', '埃及', '土耳其', '波兰', '乌克兰', '以色列',
-  '阿根廷', '哥伦比亚', '秘鲁', '智利', '捷克', '罗马尼亚', '匈牙利',
-  '希腊', '葡萄牙', '挪威', '芬兰', '丹麦', '爱尔兰', '奥地利', '比利时',
-  '哈萨克斯坦', '巴基斯坦', '孟加拉', '缅甸', '柬埔寨', '老挝', '尼泊尔',
-  '蒙古', '伊朗', '伊拉克', '格鲁吉亚', '阿塞拜疆',
-])
 
 const sanitizeLocation = (value) => {
   const str = String(value || '').trim()
@@ -53,11 +48,8 @@ const getAdminUserIds = (env) => new Set(
 )
 
 const sanitizeUsername = (value) => String(value || '').trim().slice(0, MAX_USERNAME_LENGTH)
-
-// 只校验格式，不维护贴纸清单：新增贴纸不该要求重新部署 worker
 const STICKER_MESSAGE_PATTERN = /^\[sticker:\d{1,4}\]$/
 const isStickerMessage = (value) => STICKER_MESSAGE_PATTERN.test(String(value || ''))
-
 const sanitizeClientId = (value) => {
   const str = String(value || '').trim()
   return CLIENT_ID_PATTERN.test(str) ? str : ''
@@ -80,15 +72,6 @@ const parseCursor = (value) => {
   if (value === null || value === undefined || value === '') return null
   const n = Number.parseInt(value, 10)
   return Number.isFinite(n) && n > 0 ? n : null
-}
-
-const jsonResponse = (data, init = {}) => {
-  const headers = new Headers(init.headers || {})
-  headers.set('Content-Type', 'application/json; charset=utf-8')
-  return new Response(JSON.stringify(data), {
-    ...init,
-    headers,
-  })
 }
 
 const base64UrlDecode = (value) => {
@@ -169,7 +152,6 @@ const verifyStudyToken = async (token, env) => {
 const getTokenValidFrom = async (userId, env) => {
   const baseUrl = String(env.SUPABASE_URL || '').replace(/\/+$/, '')
   const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY
-  // 吊销功能还没配置或还没建表时按未启用处理，不能因此让所有人发不出消息
   if (!baseUrl || !serviceKey) return 0
 
   const response = await fetch(
@@ -201,32 +183,6 @@ const verifyActiveStudyToken = async (token, env) => {
   } catch (error) {
     console.error('Study token revocation check failed:', error)
     return null
-  }
-}
-
-const getAllowedOrigins = (env) => {
-  const configured = String(env.ALLOWED_ORIGINS || '')
-    .split(',')
-    .map(origin => origin.trim())
-    .filter(Boolean)
-
-  return Array.from(new Set([
-    'https://study.mikumod.com',
-    ...configured,
-  ]))
-}
-
-const isOriginAllowed = (origin, env) => !!origin && getAllowedOrigins(env).includes(origin)
-
-const getCorsHeaders = (origin, env) => {
-  if (!isOriginAllowed(origin, env)) return {}
-
-  return {
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, Cache-Control, Pragma',
-    'Access-Control-Max-Age': '86400',
-    Vary: 'Origin, Authorization, Access-Control-Request-Method, Access-Control-Request-Headers',
   }
 }
 
@@ -286,8 +242,6 @@ const getCounterStub = (env) => {
   const id = env.ONLINE_COUNTER.idFromName(CHAT_ROOM_ID)
   return env.ONLINE_COUNTER.get(id)
 }
-const PLAYLIST_ID_PATTERN = /^\d{1,20}$/
-const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
 const PLAYLIST_NAME_SOURCES = {
   netease: (id) => ({
@@ -343,19 +297,6 @@ const fetchPlaylistName = async (platform, id) => {
     console.error(`playlist-name attempt ${attempt + 1} failed: ${reason}`)
   }
   return { name: '', reason }
-}
-
-const withCors = (response, origin, env) => {
-  const headers = new Headers(response.headers)
-  for (const [key, value] of Object.entries(getCorsHeaders(origin, env))) {
-    headers.set(key, value)
-  }
-
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  })
 }
 
 export class OnlineCounter {
@@ -588,7 +529,6 @@ export class OnlineCounter {
     if (clientId) {
       const dedupe = await this.messageExists(clientId)
       if (dedupe === 'unknown') {
-        // 无法确认是否已写入时不能放行，否则重发会变成第二条消息
         this.sendError(ws, 'persistence_failed', '消息保存失败，请稍后重试', clientId)
         return
       }
@@ -779,7 +719,6 @@ export class OnlineCounter {
           .bind(message.id, CHAT_ROOM_ID, message.userId, message.username, message.content, createdAt, message.location || ''),
       ])
 
-      // changes 为 0 表示这行已经存在，本次是重发而不是新消息
       const changes = results?.[1]?.meta ? Number(results[1].meta.changes) : null
       return changes === 0 ? 'duplicate' : 'saved'
     } catch (err) {
@@ -790,7 +729,7 @@ export class OnlineCounter {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
     const origin = request.headers.get('Origin')
 
@@ -799,6 +738,22 @@ export default {
         status: 204,
         headers: getCorsHeaders(origin, env),
       })
+    }
+
+    if (isPlaylistImportPath(url.pathname)) {
+      try {
+        return await handlePlaylistImportRequest(request, env, ctx)
+      } catch (err) {
+        console.error(JSON.stringify({
+          message: 'playlist import unhandled error',
+          path: url.pathname,
+          error: err instanceof Error ? err.message : String(err),
+        }))
+        return jsonResponse(
+          { error: 'internal_error' },
+          { status: 500, headers: getCorsHeaders(origin, env) }
+        )
+      }
     }
 
     if (url.pathname === '/health') {

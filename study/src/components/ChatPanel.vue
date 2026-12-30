@@ -1,4 +1,3 @@
-<!-- Modified for ClassHub (2026-11-27~28) - see MODIFICATIONS.md in this folder -->
 <template>
   <div class="chat-container">
     <button
@@ -20,8 +19,38 @@
         <line x1="21" y1="12" x2="9" y2="12"></line>
       </svg>
     </button>
+    <div v-if="canModerate" class="chat-moderation-bar">
+      <template v-if="batchMode">
+        <span class="chat-batch-count">已选 {{ selectedCount }} 条</span>
+        <button
+          type="button"
+          class="chat-moderation-btn"
+          :disabled="!selectableMessageIds.length"
+          @click="selectAllMessages"
+        >全选已加载</button>
+        <button
+          type="button"
+          class="chat-moderation-btn"
+          :disabled="!selectedCount"
+          @click="clearSelection"
+        >清空</button>
+        <button
+          type="button"
+          class="chat-moderation-btn chat-moderation-danger"
+          :disabled="!selectedCount"
+          @click="requestBatchDelete"
+        >删除选中</button>
+        <button type="button" class="chat-moderation-btn" @click="exitBatchMode">退出</button>
+      </template>
+      <button v-else type="button" class="chat-moderation-btn" @click="enterBatchMode">批量删除</button>
+    </div>
     <div class="chat-messages-wrapper">
-      <div ref="chatMessagesRef" class="chat-messages" @scroll.passive="handleScroll">
+      <div
+        ref="chatMessagesRef"
+        class="chat-messages"
+        :class="{ 'chat-batch-mode': batchMode && canModerate }"
+        @scroll.passive="handleScroll"
+      >
         <div v-if="hasMore" class="chat-history-status">
           <button
             v-if="!isLoadingMore"
@@ -72,8 +101,24 @@
               :key="message.id"
               :data-mid="message.id"
               class="chat-message-item"
-              :class="{ 'chat-pending': message.pending }"
+              :class="{
+                'chat-pending': message.pending,
+                'chat-batch-selected': batchMode && canModerate && !message.pending && !message.recalledAt && isSelected(message.id),
+                'chat-message-highlight': highlightedMessageId === message.id,
+              }"
             >
+              <label
+                v-if="batchMode && canModerate && !message.pending && !message.recalledAt"
+                class="chat-batch-check"
+                :title="isSelected(message.id) ? '取消选择' : '选择这条消息'"
+                @click.stop
+              >
+                <input
+                  type="checkbox"
+                  :checked="isSelected(message.id)"
+                  @change="toggleSelected(message)"
+                />
+              </label>
               <div class="chat-message-actions">
                 <button
                   v-if="!message.pending"
@@ -133,9 +178,70 @@
                   </svg>
                 </button>
               </div>
-              <div v-if="message.replyToId && findMessageById(message.replyToId)" class="chat-reply-quote">
-                <span class="chat-reply-quote-name">{{ resolveUsername(findMessageById(message.replyToId)) || '游客' }}</span>
-                <span class="chat-reply-quote-text">{{ getReplyText(findMessageById(message.replyToId)) }}</span>
+              <div
+                v-if="message.replyToId"
+                class="chat-reply-quote"
+                :class="getQuoteTypeClass(message.replyTarget)"
+                role="button"
+                tabindex="0"
+                :aria-label="getQuoteAriaLabel(message.replyToId)"
+                @click.stop="jumpToQuotedMessage(message.replyToId)"
+                @keydown.enter.stop="jumpToQuotedMessage(message.replyToId)"
+              >
+                <template v-if="message.replyTarget">
+                  <span class="chat-reply-quote-name">{{ resolveUsername(message.replyTarget) || '游客' }}</span>
+                  <template v-if="message.replyTarget.recalledAt">
+                    <span class="chat-reply-quote-text">{{ getReplyText(message.replyTarget) }}</span>
+                  </template>
+                  <span v-else-if="getMessageStickerId(message.replyTarget) !== null" class="chat-quote-sticker">
+                    <img
+                      :src="getStickerUrl(getMessageStickerId(message.replyTarget))"
+                      :alt="`引用表情包 ${getMessageStickerId(message.replyTarget)}`"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </span>
+                  <span v-else-if="getMessageMusicShare(message.replyTarget)" class="chat-quote-music">
+                    <img
+                      v-if="getMessageMusicShare(message.replyTarget).cover"
+                      :src="getMusicCover(getMessageMusicShare(message.replyTarget))"
+                      :alt="getMessageMusicShare(message.replyTarget).name"
+                      class="chat-quote-music-cover"
+                      loading="lazy"
+                      decoding="async"
+                      referrerpolicy="no-referrer"
+                      @error="onMusicCoverError($event)"
+                    />
+                    <span v-else class="chat-quote-music-cover chat-quote-music-cover-fallback" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 18V5l12-2v13"></path>
+                        <circle cx="6" cy="18" r="3"></circle>
+                        <circle cx="18" cy="16" r="3"></circle>
+                      </svg>
+                    </span>
+                    <span class="chat-quote-music-info">
+                      <span class="chat-quote-music-name">{{ getMessageMusicShare(message.replyTarget).name || '未知歌曲' }}</span>
+                      <span class="chat-quote-music-playlist">{{ getMessageMusicShare(message.replyTarget).playlistName || '' }}</span>
+                    </span>
+                  </span>
+                  <span v-else-if="getMessageCountdownShare(message.replyTarget)" class="chat-quote-countdown">
+                    <svg class="chat-quote-countdown-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="13" r="8"></circle>
+                      <path d="M12 9v4l2.5 2.5"></path>
+                      <path d="M9 2h6"></path>
+                    </svg>
+                    <span class="chat-quote-countdown-info">
+                      <span class="chat-quote-countdown-title">{{ getMessageCountdownShare(message.replyTarget).title }}</span>
+                      <span class="chat-quote-countdown-meta">{{ getCountdownText(getMessageContent(message.replyTarget)) }}</span>
+                    </span>
+                  </span>
+                  <span v-else class="chat-reply-quote-text">{{ getReplyText(message.replyTarget) }}</span>
+                </template>
+                <template v-else>
+                  <span class="chat-reply-quote-name">引用</span>
+                  <span class="chat-reply-quote-text chat-reply-quote-missing-text">原消息未加载</span>
+                  <span class="chat-reply-quote-missing-hint">点击查找</span>
+                </template>
               </div>
               <div v-if="message.recalledAt" class="chat-message-recalled">
                 {{ message.recalledBy && message.recalledBy !== message.userId ? '管理员已删除这条消息' : '该消息已撤回' }}
@@ -202,16 +308,17 @@
           type="button"
           class="chat-jump-to-bottom"
           @click="jumpToBottom"
-          :aria-label="unreadCount > 0 ? `${Math.min(unreadCount, 99)} 条新消息` : '回到最新消息'"
+          :aria-label="unreadCount > 0 ? `${unreadBadgeText} 条新消息` : '回到最新消息'"
         >
           <svg v-if="!unreadCount" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
-          <span v-else class="chat-jump-badge">{{ Math.min(unreadCount, 99) }}</span>
+          <span v-else class="chat-jump-badge">{{ unreadBadgeText }}</span>
         </button>
       </transition>
     </div>
-    <div v-if="chatError" class="chat-error">{{ chatError }}</div>
+    <div v-if="chatError || localFailedError" class="chat-error">{{ chatError || localFailedError }}</div>
+    <div v-if="quoteLookupNotice" class="chat-quote-notice" role="status">{{ quoteLookupNotice }}</div>
     <div v-if="replyingTo" class="chat-replying-bar">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="9 14 4 9 9 4"></polyline>
@@ -292,9 +399,14 @@
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { STICKER_IDS, getStickerId, getStickerUrl, buildStickerMessage } from '../data/stickers.js'
 import { parseMusicShareMessage, parseCountdownShareMessage, buildPicUrl } from '../data/musicShare.js'
-// 2026-11-27：封面地址也要用同一个 Meting 接口（原来读 VITE_METING_API，没配就裂图）
-import { metingApiFor } from '../services/meting.js'
-import { buildReplyMessage, parseReplyMessage } from '../data/replyMessage.js'
+import { getActiveMetingApi } from '../services/meting.js'
+import { parseReplyMessage } from '../data/replyMessage.js'
+import {
+  chatReplyingTo,
+  setChatReplyTarget,
+  clearChatReplyTarget,
+  buildReplyPayload,
+} from '../composables/useChatReply.js'
 import { getCountdownDays } from '../composables/useCountdown.js'
 import { useGeoLocation } from '../composables/useGeoLocation.js'
 
@@ -326,12 +438,15 @@ const props = defineProps({
   canModerate: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['login', 'popout', 'recall', 'delete', 'ban'])
+const emit = defineEmits(['login', 'popout', 'recall', 'delete', 'ban', 'batch-delete'])
 
 const SCROLL_STORAGE_KEY = 'study_chat_scroll_position'
 const SEEN_MESSAGE_KEY = 'study_chat_last_seen_id'
-const SCROLL_BOTTOM_THRESHOLD = 60
+const SCROLL_BOTTOM_THRESHOLD = 4
 const SCROLL_SAVE_DEBOUNCE = 300
+const CATCHUP_HISTORY_LIMIT = 100
+const QUOTE_HIGHLIGHT_DURATION = 1500
+const QUOTE_NOTICE_DURATION = 4000
 
 const AVATAR_COLORS = [
   '#f94144', '#f3722c', '#f8961e', '#f9c74f',
@@ -342,14 +457,24 @@ const AVATAR_COLORS = [
 
 const chatInput = ref('')
 const chatMessagesRef = ref(null)
-const autoScrollPending = ref(true)
+const isNearBottom = ref(true)
 const isReady = ref(false)
 const unreadCount = ref(0)
 const lastSeenMessageId = ref('')
+const lastSeenTimestamp = ref(0)
+const localFailedError = ref('')
 const avatarLoadFailures = reactive(new Set())
 const showStickerPanel = ref(false)
-const replyingTo = ref(null)
+// 2026-12-30：引用状态改由共享模块保存，父组件分享音乐/倒数日时也能带上引用
+const replyingTo = chatReplyingTo
 const chatInputRef = ref(null)
+const batchMode = ref(false)
+const selectedIds = ref([])
+const highlightedMessageId = ref('')
+const quoteLookupNotice = ref('')
+let highlightTimer = null
+let quoteNoticeTimer = null
+let quoteLookupTargetId = ''
 
 // 回复文本协议：[reply:消息id]正文，类似 [sticker:N]
 const getReplySummary = (content) => {
@@ -366,11 +491,38 @@ const getReplySummary = (content) => {
 
 const findMessageById = (id) => props.messages.find(m => m.id === id) || null
 
+const getMessageContent = (message) => {
+  if (!message) return ''
+  const parsed = parseReplyMessage(message.content)
+  return parsed ? parsed.text : String(message.content || '')
+}
+
+const getMessageStickerId = (message) => renderStickerId(getMessageContent(message))
+
+const getMessageMusicShare = (message) => renderMusicShare(getMessageContent(message))
+
+const getMessageCountdownShare = (message) => renderCountdownShare(getMessageContent(message))
+
 /** 回复引用的文本：被撤回的消息不能再显示 [空消息]，要说清楚 */
 const getReplyText = (message) => {
   if (!message) return '[消息已不存在]'
   if (message.recalledAt) return '[已撤回的消息]'
   return getReplySummary(message.content)
+}
+
+const getQuoteTypeClass = (target) => {
+  if (!target) return 'chat-reply-quote-missing'
+  if (target.recalledAt) return 'chat-reply-quote-text'
+  if (getMessageStickerId(target) !== null) return 'chat-reply-quote-sticker'
+  if (getMessageMusicShare(target)) return 'chat-reply-quote-music'
+  if (getMessageCountdownShare(target)) return 'chat-reply-quote-countdown'
+  return 'chat-reply-quote-text'
+}
+
+const getQuoteAriaLabel = (replyToId) => {
+  const target = findMessageById(replyToId)
+  if (!target) return '原消息未加载，点击查找原消息'
+  return `查看 ${resolveUsername(target) || '游客'} 的原消息`
 }
 
 /** 这条消息是不是我自己发的 */
@@ -393,18 +545,76 @@ const canDelete = (message) => {
   return props.canModerate
 }
 
+/** 批量删除：只选当前已加载、未撤回、非发送中的消息 */
+const selectedIdSet = computed(() => new Set(selectedIds.value))
+const selectableMessageIds = computed(() =>
+  props.messages
+    .filter(m => m?.id && !m.pending && !m.recalledAt)
+    .map(m => m.id),
+)
+const selectedMessages = computed(() =>
+  props.messages.filter(m =>
+    m?.id && !m.pending && !m.recalledAt && selectedIdSet.value.has(m.id)),
+)
+const selectedCount = computed(() => selectedMessages.value.length)
+const isSelected = (id) => selectedIdSet.value.has(id)
+
+const enterBatchMode = () => {
+  selectedIds.value = []
+  batchMode.value = true
+}
+
+const exitBatchMode = () => {
+  batchMode.value = false
+  selectedIds.value = []
+}
+
+const clearSelection = () => {
+  selectedIds.value = []
+}
+
+const selectAllMessages = () => {
+  selectedIds.value = [...selectableMessageIds.value]
+}
+
+const toggleSelected = (message) => {
+  if (!message?.id || message.pending || message.recalledAt) return
+  if (selectedIdSet.value.has(message.id)) {
+    selectedIds.value = selectedIds.value.filter(id => id !== message.id)
+  } else {
+    selectedIds.value = [...selectedIds.value, message.id]
+  }
+}
+
+const requestBatchDelete = () => {
+  const messages = selectedMessages.value
+  if (!messages.length) return
+  if (!window.confirm(
+    `批量删除选中的 ${messages.length} 条消息？\n删除后聊天里会保留「已撤回 / 管理员已删除」的占位。`
+  )) return
+  emit('batch-delete', messages.map(m => m.id))
+  exitBatchMode()
+}
+
+watch(
+  () => props.canModerate,
+  (can) => {
+    if (!can && batchMode.value) exitBatchMode()
+  },
+)
+
 const startReply = (message) => {
   if (!props.isLoggedIn) {
     emit('login')
     return
   }
-  replyingTo.value = message
+  setChatReplyTarget(message)
   closeStickerPanel()
   nextTick(() => chatInputRef.value?.focus())
 }
 
 const cancelReply = () => {
-  replyingTo.value = null
+  clearChatReplyTarget()
 }
 
 const renderStickerId = (content) => getStickerId(content)
@@ -423,7 +633,7 @@ const getCountdownText = (content) => {
   return `已过 ${-days} 天 · ${c.date}`
 }
 
-const getMusicCover = (share) => buildPicUrl(metingApiFor(share.platform), share.platform, share.cover)
+const getMusicCover = (share) => buildPicUrl(getActiveMetingApi(share.platform), share.platform, share.cover)
 
 const onMusicShareClick = (share) => {
   if (typeof props.onPlaySharedSong === 'function') {
@@ -455,15 +665,21 @@ const groupedMessages = computed(() => {
       groups.push(current)
     }
   }
+  const withReplyTarget = (enriched) => {
+    if (!enriched?.replyToId) return enriched
+    const target = findMessageById(enriched.replyToId)
+    return target ? { ...enriched, replyTarget: target } : enriched
+  }
   for (const message of list) {
     const parsed = parseReplyMessage(message.content)
-    append(parsed
+    const enriched = parsed
       ? { ...message, content: parsed.text, replyToId: parsed.replyToId }
-      : message)
+      : message
+    append(withReplyTarget(enriched))
   }
   for (const item of props.pendingMessages) {
     const parsed = parseReplyMessage(item.content)
-    append({
+    append(withReplyTarget({
       id: item.clientId,
       clientId: item.clientId,
       userId: props.currentUserId,
@@ -473,7 +689,7 @@ const groupedMessages = computed(() => {
       createdAt: new Date(item.createdAt).toISOString(),
       location: item.location,
       pending: true,
-    })
+    }))
   }
   return groups
 })
@@ -485,7 +701,8 @@ const getGroupLocation = (messages) => {
   return ''
 }
 
-const showJumpToBottom = computed(() => isReady.value && !autoScrollPending.value)
+const unreadBadgeText = computed(() => (unreadCount.value > 99 ? '99+' : String(unreadCount.value)))
+const showJumpToBottom = computed(() => isReady.value && (unreadCount.value > 0 || !isNearBottom.value))
 
 const formatChatTime = (value) => {
   const date = new Date(value)
@@ -551,36 +768,227 @@ const isAtBottom = () => {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= SCROLL_BOTTOM_THRESHOLD
 }
 
+const isPageVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
+
+const getMessageTimestamp = (message) => {
+  if (!message?.createdAt) return 0
+  const ts = Date.parse(message.createdAt)
+  return Number.isFinite(ts) ? ts : 0
+}
+
+const readStoredSeen = () => {
+  try {
+    const raw = localStorage.getItem(SEEN_MESSAGE_KEY)
+    if (!raw) return { id: '', ts: 0 }
+    if (raw.startsWith('{')) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed.id === 'string') {
+        return { id: parsed.id, ts: Number(parsed.ts) || 0 }
+      }
+    }
+    return { id: raw, ts: 0 }
+  } catch {
+    return { id: '', ts: 0 }
+  }
+}
+
+const persistSeen = (id, ts) => {
+  if (!id) return
+  try {
+    localStorage.setItem(SEEN_MESSAGE_KEY, JSON.stringify({ id, ts: Number(ts) || 0 }))
+  } catch {}
+}
+
+const getLastSeenIndex = (msgs) => {
+  if (!msgs.length) return -1
+  if (lastSeenMessageId.value) {
+    const byId = msgs.findIndex(m => m.id === lastSeenMessageId.value)
+    if (byId !== -1) return byId
+  }
+  if (lastSeenTimestamp.value > 0) {
+    let low = 0
+    let high = msgs.length - 1
+    let found = -1
+    while (low <= high) {
+      const mid = (low + high) >> 1
+      if (getMessageTimestamp(msgs[mid]) <= lastSeenTimestamp.value) {
+        found = mid
+        low = mid + 1
+      } else {
+        high = mid - 1
+      }
+    }
+    return found
+  }
+  return -1
+}
+
+const markMessageSeen = (message) => {
+  if (!message?.id) return
+  const ts = getMessageTimestamp(message)
+  lastSeenMessageId.value = message.id
+  if (ts > 0) lastSeenTimestamp.value = Math.max(lastSeenTimestamp.value, ts)
+  persistSeen(message.id, lastSeenTimestamp.value)
+}
+
+const recomputeUnreadFromLastSeen = () => {
+  const msgs = props.messages
+  if (!msgs.length) {
+    unreadCount.value = 0
+    return
+  }
+  if (!lastSeenMessageId.value && !lastSeenTimestamp.value) {
+    unreadCount.value = 0
+    return
+  }
+  const idx = getLastSeenIndex(msgs)
+  unreadCount.value = Math.max(0, msgs.length - 1 - idx)
+}
+
+const getItemTop = (container, item) => {
+  if (!item) return 0
+  if (typeof item.offsetTop !== 'number') return 0
+  if (!item.offsetParent || item.offsetParent === container) return item.offsetTop
+  let top = 0
+  let cur = item
+  while (cur && cur !== container) {
+    top += cur.offsetTop || 0
+    cur = cur.offsetParent
+  }
+  return top
+}
+
+const clearQuoteNotice = () => {
+  if (quoteNoticeTimer) {
+    clearTimeout(quoteNoticeTimer)
+    quoteNoticeTimer = null
+  }
+  quoteLookupNotice.value = ''
+}
+
+const showQuoteNotice = (text) => {
+  quoteLookupNotice.value = text
+  if (quoteNoticeTimer) clearTimeout(quoteNoticeTimer)
+  quoteNoticeTimer = setTimeout(() => {
+    quoteNoticeTimer = null
+    quoteLookupNotice.value = ''
+  }, QUOTE_NOTICE_DURATION)
+}
+
+let highlightToken = 0
+const highlightMessage = (id) => {
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
+  const token = ++highlightToken
+  highlightedMessageId.value = ''
+  nextTick(() => {
+    if (token !== highlightToken) return
+    highlightedMessageId.value = id
+    highlightTimer = setTimeout(() => {
+      highlightTimer = null
+      if (highlightedMessageId.value === id) highlightedMessageId.value = ''
+    }, QUOTE_HIGHLIGHT_DURATION)
+  })
+}
+
+const scrollToMessageAndHighlight = async (id) => {
+  await nextTick()
+  const el = chatMessagesRef.value
+  if (!el) return false
+  const target = el.querySelector(`[data-mid="${CSS.escape(id)}"]`)
+  if (!target) return false
+  if (typeof target.scrollIntoView === 'function') {
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  } else if (typeof target.offsetTop === 'number') {
+    const targetTop = getItemTop(el, target)
+    const targetHeight = typeof target.offsetHeight === 'number' ? target.offsetHeight : 0
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight)
+    el.scrollTop = Math.max(0, Math.min(targetTop - (el.clientHeight - targetHeight) / 2, maxScroll))
+  }
+  isNearBottom.value = isAtBottom()
+  highlightMessage(id)
+  return true
+}
+
+/**
+ * 引用条点击后的定位：已加载就直接滚过去；未加载就一页页补历史找。
+ * 加载中不重复 loadMore，等 isLoadingMore 或 messages 变化后继续。
+ */
+const resolveQuoteLookup = async () => {
+  const targetId = quoteLookupTargetId
+  if (!targetId) return
+  if (findMessageById(targetId)) {
+    quoteLookupTargetId = ''
+    clearQuoteNotice()
+    const located = await scrollToMessageAndHighlight(targetId)
+    if (!located) showQuoteNotice('原消息已加载，但暂时无法定位，请稍后再试')
+    return
+  }
+  if (props.isLoadingMore) return
+  if (!props.hasMore) {
+    quoteLookupTargetId = ''
+    showQuoteNotice('未找到原消息：可能已撤回、被删除或超出可加载范围')
+    return
+  }
+  if (typeof props.loadMore !== 'function') {
+    quoteLookupTargetId = ''
+    showQuoteNotice('无法加载更早的消息，原消息未加载')
+    return
+  }
+  const requested = props.loadMore()
+  if (!requested) {
+    quoteLookupTargetId = ''
+    showQuoteNotice('加载更早的消息失败，原消息未加载')
+  }
+}
+
+const jumpToQuotedMessage = (id) => {
+  if (!id) return
+  clearQuoteNotice()
+  quoteLookupTargetId = id
+  resolveQuoteLookup()
+}
+
 const scrollChatToBottom = async () => {
   await nextTick()
   const el = chatMessagesRef.value
   if (el) el.scrollTop = el.scrollHeight
+  isNearBottom.value = true
 }
 
 const jumpToBottom = () => {
   const el = chatMessagesRef.value
   if (!el) return
-  el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-  autoScrollPending.value = true
+  if (typeof el.scrollTo === 'function') {
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+  } else {
+    el.scrollTop = el.scrollHeight
+  }
+  isNearBottom.value = true
   const msgs = props.messages
-  lastSeenMessageId.value = msgs.length ? msgs[msgs.length - 1].id : ''
-  try { localStorage.setItem(SEEN_MESSAGE_KEY, lastSeenMessageId.value) } catch {}
+  if (msgs.length) markMessageSeen(msgs[msgs.length - 1])
   unreadCount.value = 0
+  saveScrollPosition()
 }
 
 let scrollSaveTimer = null
 const saveScrollPosition = () => {
   const el = chatMessagesRef.value
-  if (!el) return
+  if (!el || !isReady.value) return
   try {
-    if (isAtBottom()) {
-      localStorage.removeItem(SCROLL_STORAGE_KEY)
-    } else {
-      localStorage.setItem(
-        SCROLL_STORAGE_KEY,
-        JSON.stringify({ scrollTop: el.scrollTop, lastSeenId: lastSeenMessageId.value, savedAt: Date.now() })
-      )
-    }
+    const atBottom = isAtBottom()
+    localStorage.setItem(
+      SCROLL_STORAGE_KEY,
+      JSON.stringify({
+        scrollTop: el.scrollTop,
+        wasAtBottom: atBottom,
+        lastSeenId: lastSeenMessageId.value,
+        lastSeenTs: lastSeenTimestamp.value,
+        savedAt: Date.now(),
+      })
+    )
   } catch {}
 }
 
@@ -597,8 +1005,30 @@ let previousScrollTop = Infinity
 const getLastVisibleMessageId = () => {
   const el = chatMessagesRef.value
   if (!el) return ''
-  const containerRect = el.getBoundingClientRect()
   const items = el.querySelectorAll('[data-mid]')
+  if (!items.length) return ''
+  const hasOffsetMetrics = typeof items[0].offsetTop === 'number' && typeof items[0].offsetHeight === 'number'
+  if (hasOffsetMetrics) {
+    const viewportBottom = el.scrollTop + el.clientHeight + 4
+    let low = 0
+    let high = items.length - 1
+    let found = -1
+    while (low <= high) {
+      const mid = (low + high) >> 1
+      const item = items[mid]
+      const top = getItemTop(el, item)
+      const visibleEdge = top + Math.min(item.offsetHeight, 24)
+      if (visibleEdge <= viewportBottom) {
+        found = mid
+        low = mid + 1
+      } else {
+        high = mid - 1
+      }
+    }
+    return found >= 0 ? items[found].dataset.mid : ''
+  }
+  if (typeof el.getBoundingClientRect !== 'function') return ''
+  const containerRect = el.getBoundingClientRect()
   let lastId = ''
   for (const item of items) {
     const rect = item.getBoundingClientRect()
@@ -609,37 +1039,37 @@ const getLastVisibleMessageId = () => {
   return lastId
 }
 
-const updateLastSeenFromViewport = () => {
-  const lastId = getLastVisibleMessageId()
-  if (lastId) {
-    lastSeenMessageId.value = lastId
-    try { localStorage.setItem(SEEN_MESSAGE_KEY, lastId) } catch {}
-  }
-}
-
-const recomputeUnreadFromLastSeen = () => {
-  if (autoScrollPending.value) {
-    unreadCount.value = 0
-    return
-  }
+const advanceLastSeenId = (candidateId) => {
+  if (!candidateId) return
   const msgs = props.messages
-  if (!msgs.length) {
-    unreadCount.value = 0
-    return
+  const nextIdx = msgs.findIndex(m => m.id === candidateId)
+  if (nextIdx === -1) return
+  const currentIdx = getLastSeenIndex(msgs)
+  if (nextIdx > currentIdx) {
+    markMessageSeen(msgs[nextIdx])
   }
-  const idx = msgs.findIndex(m => m.id === lastSeenMessageId.value)
-  unreadCount.value = idx === -1 ? 0 : Math.max(0, msgs.length - 1 - idx)
 }
 
-const handleScroll = () => {
+const updateLastSeenFromViewport = () => {
+  advanceLastSeenId(getLastVisibleMessageId())
+}
+
+let scrollFrameId = null
+const syncScrollState = () => {
   if (!isReady.value) return
   const el = chatMessagesRef.value
   if (!el) return
   const currentScrollTop = el.scrollTop
   const atBottom = isAtBottom()
-  autoScrollPending.value = atBottom
-  if (atBottom) unreadCount.value = 0
-  updateLastSeenFromViewport()
+  isNearBottom.value = atBottom
+  if (atBottom) {
+    const msgs = props.messages
+    if (msgs.length) advanceLastSeenId(msgs[msgs.length - 1].id)
+    unreadCount.value = 0
+  } else {
+    updateLastSeenFromViewport()
+    recomputeUnreadFromLastSeen()
+  }
   if (scrollSaveTimer) clearTimeout(scrollSaveTimer)
   scrollSaveTimer = setTimeout(saveScrollPosition, SCROLL_SAVE_DEBOUNCE)
   if (
@@ -653,48 +1083,111 @@ const handleScroll = () => {
   previousScrollTop = currentScrollTop
 }
 
-const restoreScrollPosition = async () => {
-  await nextTick()
+const handleScroll = () => {
+  if (!isReady.value) return
+  if (typeof requestAnimationFrame !== 'function') {
+    syncScrollState()
+    return
+  }
+  if (scrollFrameId !== null) return
+  scrollFrameId = requestAnimationFrame(() => {
+    scrollFrameId = null
+    syncScrollState()
+  })
+}
+
+let hasInitializedPosition = false
+let catchupRequested = false
+let awaitingCatchup = false
+let savedScrollCache = null
+let pendingOwnScroll = false
+
+const applyInitialScrollPosition = () => {
   const el = chatMessagesRef.value
-  if (!el) {
+  const msgs = props.messages
+  if (!el || !msgs.length) return
+
+  const hasPersistedSeen = Boolean(lastSeenMessageId.value || lastSeenTimestamp.value)
+  if (!hasPersistedSeen && !savedScrollCache) {
+    el.scrollTop = el.scrollHeight
+    markMessageSeen(msgs[msgs.length - 1])
+    unreadCount.value = 0
+    isNearBottom.value = true
+    previousScrollTop = el.scrollTop
+    hasInitializedPosition = true
     isReady.value = true
     return
   }
-  try {
-    const seenId = localStorage.getItem(SEEN_MESSAGE_KEY)
-    if (seenId) lastSeenMessageId.value = seenId
-  } catch {}
+
+  const idx = getLastSeenIndex(msgs)
+  if (idx === -1 && props.hasMore && !catchupRequested && msgs.length < CATCHUP_HISTORY_LIMIT && typeof props.loadMore === 'function') {
+    catchupRequested = true
+    if (props.loadMore(CATCHUP_HISTORY_LIMIT)) {
+      awaitingCatchup = true
+      recomputeUnreadFromLastSeen()
+      return
+    }
+  }
+
+  if (idx >= 0) {
+    const restoredScrolledUp = savedScrollCache && savedScrollCache.wasAtBottom === false && Number.isFinite(savedScrollCache.scrollTop)
+    if (restoredScrolledUp) {
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight)
+      el.scrollTop = Math.min(Math.max(0, savedScrollCache.scrollTop), maxScroll)
+    } else {
+      const targetEl = el.querySelector(`[data-mid="${CSS.escape(msgs[idx].id)}"]`)
+      if (targetEl && typeof targetEl.offsetTop === 'number' && typeof targetEl.offsetHeight === 'number') {
+        const targetBottom = getItemTop(el, targetEl) + targetEl.offsetHeight
+        el.scrollTop = Math.max(0, targetBottom - el.clientHeight)
+      } else if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+        targetEl.scrollIntoView({ block: 'end' })
+      } else {
+        el.scrollTop = el.scrollHeight
+      }
+    }
+  } else {
+    el.scrollTop = 0
+  }
+
+  isNearBottom.value = isAtBottom()
+  recomputeUnreadFromLastSeen()
+  previousScrollTop = el.scrollTop
+  hasInitializedPosition = true
+  isReady.value = true
+}
+
+const restoreScrollPosition = async () => {
+  await nextTick()
+  const el = chatMessagesRef.value
+  if (!el) return
+
+  const storedSeen = readStoredSeen()
+  lastSeenMessageId.value = storedSeen.id
+  lastSeenTimestamp.value = storedSeen.ts
+
   try {
     const raw = localStorage.getItem(SCROLL_STORAGE_KEY)
     if (raw) {
       const saved = JSON.parse(raw)
       if (saved && Number.isFinite(saved.scrollTop)) {
-        if (saved.lastSeenId) lastSeenMessageId.value = saved.lastSeenId
-        const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight)
-        el.scrollTop = Math.min(Math.max(0, saved.scrollTop), maxScroll)
-        autoScrollPending.value = isAtBottom()
-        recomputeUnreadFromLastSeen()
-        isReady.value = true
-        return
+        savedScrollCache = saved
+        if (saved.lastSeenId) {
+          const msgs = props.messages
+          const savedIdx = msgs.findIndex(m => m.id === saved.lastSeenId)
+          const currentIdx = getLastSeenIndex(msgs)
+          const savedTs = Number(saved.lastSeenTs) || 0
+          if (!lastSeenMessageId.value || savedIdx > currentIdx || (savedIdx === -1 && savedTs > lastSeenTimestamp.value)) {
+            lastSeenMessageId.value = saved.lastSeenId
+            if (savedTs > lastSeenTimestamp.value) lastSeenTimestamp.value = savedTs
+          }
+        }
       }
     }
   } catch {}
-  if (lastSeenMessageId.value) {
-    const targetEl = el.querySelector(`[data-mid="${CSS.escape(lastSeenMessageId.value)}"]`)
-    if (targetEl) {
-      targetEl.scrollIntoView({ block: 'center' })
-      autoScrollPending.value = false
-      recomputeUnreadFromLastSeen()
-      isReady.value = true
-      return
-    }
+
+  if (props.messages.length > 0) {
+    applyInitialScrollPosition()
   }
-  el.scrollTop = el.scrollHeight
-  autoScrollPending.value = true
-  const msgs = props.messages
-  lastSeenMessageId.value = msgs.length ? msgs[msgs.length - 1].id : ''
-  unreadCount.value = 0
-  isReady.value = true
 }
 
 const submit = () => {
@@ -704,31 +1197,46 @@ const submit = () => {
   }
   const content = chatInput.value.trim()
   if (!content) return
-  const payload = replyingTo.value ? buildReplyMessage(replyingTo.value.id, content) : content
+  const payload = buildReplyPayload(content)
   if (props.sendMessage(payload, geoLocation.value)) {
-    replyingTo.value = null
+    localFailedError.value = ''
+    clearChatReplyTarget()
     chatInput.value = ''
-    autoScrollPending.value = true
+    pendingOwnScroll = true
     const msgs = props.messages
-    lastSeenMessageId.value = msgs.length ? msgs[msgs.length - 1].id : ''
-    try { localStorage.setItem(SEEN_MESSAGE_KEY, lastSeenMessageId.value) } catch {}
+    if (msgs.length) markMessageSeen(msgs[msgs.length - 1])
     unreadCount.value = 0
     scrollChatToBottom()
   }
 }
+
 watch(
   () => props.failedDrafts,
   (drafts) => {
     const item = drafts[0]
     if (!item) return
     props.dismissFailed?.(item.clientId)
+    if (item.error) localFailedError.value = item.error
     const parsed = parseReplyMessage(item.content)
     const text = parsed ? parsed.text : item.content
     if (!text || text.startsWith('[sticker:')) return
-    if (!chatInput.value.trim()) chatInput.value = text
+    if (!chatInput.value.trim()) {
+      chatInput.value = text
+      if (parsed?.replyToId) {
+        const target = findMessageById(parsed.replyToId)
+        if (target) setChatReplyTarget(target)
+      }
+    }
     nextTick(() => chatInputRef.value?.focus())
   },
   { deep: true }
+)
+
+watch(
+  () => props.chatError,
+  (val) => {
+    if (val) localFailedError.value = ''
+  }
 )
 
 const toggleStickerPanel = () => {
@@ -744,13 +1252,15 @@ const sendSticker = (id) => {
     emit('login')
     return
   }
-  const payload = buildStickerMessage(id)
-  if (!payload) return
+  const stickerPayload = buildStickerMessage(id)
+  if (!stickerPayload) return
+  const payload = buildReplyPayload(stickerPayload)
   if (props.sendMessage(payload, geoLocation.value)) {
-    autoScrollPending.value = true
+    localFailedError.value = ''
+    clearChatReplyTarget()
+    pendingOwnScroll = true
     const msgs = props.messages
-    lastSeenMessageId.value = msgs.length ? msgs[msgs.length - 1].id : ''
-    try { localStorage.setItem(SEEN_MESSAGE_KEY, lastSeenMessageId.value) } catch {}
+    if (msgs.length) markMessageSeen(msgs[msgs.length - 1])
     unreadCount.value = 0
     scrollChatToBottom()
   }
@@ -768,24 +1278,58 @@ const onDocumentClick = (e) => {
   if (!panel && !toggle) closeStickerPanel()
 }
 
-const adjustMetaOverflow = () => {
+let lastMetaWidth = -1
+let measuredMetas = new WeakSet()
+let metaFrameId = null
+
+const runAdjustMetaOverflow = (force = false) => {
+  const container = chatMessagesRef.value
+  if (!container) return
+  const width = container.clientWidth || 0
+  if (force || width !== lastMetaWidth) {
+    lastMetaWidth = width
+    measuredMetas = new WeakSet()
+  }
+  const allMetas = container.querySelectorAll('.chat-message-meta')
+  const dirty = []
+  for (const meta of allMetas) {
+    if (!measuredMetas.has(meta)) dirty.push(meta)
+  }
+  if (!dirty.length) return
+
+  // 分阶段读写，避免 500 条消息循环内交替修改 class 与读取 scrollWidth 引发强制同步重排
+  for (const meta of dirty) {
+    meta.classList.remove('hide-date', 'hide-time', 'hide-location')
+  }
+  const needHideDate = dirty.filter(meta => meta.scrollWidth > meta.clientWidth)
+  for (const meta of needHideDate) meta.classList.add('hide-date')
+
+  const needHideTime = needHideDate.filter(meta => meta.scrollWidth > meta.clientWidth)
+  for (const meta of needHideTime) meta.classList.add('hide-time')
+
+  const needHideLocation = needHideTime.filter(meta => meta.scrollWidth > meta.clientWidth)
+  for (const meta of needHideLocation) meta.classList.add('hide-location')
+
+  for (const meta of dirty) measuredMetas.add(meta)
+}
+
+const adjustMetaOverflow = (force = false) => {
   nextTick(() => {
-    const container = chatMessagesRef.value
-    if (!container) return
-    const metas = container.querySelectorAll('.chat-message-meta')
-    for (const meta of metas) {
-      meta.classList.remove('hide-date', 'hide-time', 'hide-location')
-      if (meta.scrollWidth <= meta.clientWidth) continue
-      meta.classList.add('hide-date')
-      if (meta.scrollWidth <= meta.clientWidth) continue
-      meta.classList.add('hide-time')
-      if (meta.scrollWidth <= meta.clientWidth) continue
-      meta.classList.add('hide-location')
+    if (typeof requestAnimationFrame !== 'function') {
+      runAdjustMetaOverflow(force)
+      return
     }
+    if (metaFrameId !== null && !force) return
+    if (metaFrameId !== null) cancelAnimationFrame(metaFrameId)
+    metaFrameId = requestAnimationFrame(() => {
+      metaFrameId = null
+      runAdjustMetaOverflow(force)
+    })
   })
 }
 
 let metaResizeObserver = null
+const onWindowResize = () => adjustMetaOverflow(true)
 
 onMounted(() => {
   restoreScrollPosition()
@@ -793,13 +1337,31 @@ onMounted(() => {
   detectGeo()
   adjustMetaOverflow()
   if (chatMessagesRef.value && typeof ResizeObserver !== 'undefined') {
-    metaResizeObserver = new ResizeObserver(() => adjustMetaOverflow())
+    metaResizeObserver = new ResizeObserver(() => adjustMetaOverflow(true))
     metaResizeObserver.observe(chatMessagesRef.value)
   }
-  window.addEventListener('resize', adjustMetaOverflow)
+  window.addEventListener('resize', onWindowResize)
 })
 
 onUnmounted(() => {
+  highlightToken += 1
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
+  if (quoteNoticeTimer) {
+    clearTimeout(quoteNoticeTimer)
+    quoteNoticeTimer = null
+  }
+  quoteLookupTargetId = ''
+  if (scrollFrameId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(scrollFrameId)
+    scrollFrameId = null
+  }
+  if (metaFrameId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(metaFrameId)
+    metaFrameId = null
+  }
   if (scrollSaveTimer) {
     clearTimeout(scrollSaveTimer)
     scrollSaveTimer = null
@@ -810,7 +1372,7 @@ onUnmounted(() => {
     metaResizeObserver.disconnect()
     metaResizeObserver = null
   }
-  window.removeEventListener('resize', adjustMetaOverflow)
+  window.removeEventListener('resize', onWindowResize)
 })
 
 const getOldestMessageId = () => (props.messages.length ? props.messages[0].id : '')
@@ -818,48 +1380,93 @@ let lastOldestId = getOldestMessageId()
 let scrollAnchor = null
 
 watch(
+  () => props.isLoadingMore,
+  (loading) => {
+    if (loading) return
+    if (awaitingCatchup) {
+      awaitingCatchup = false
+      nextTick(() => applyInitialScrollPosition())
+    }
+    if (quoteLookupTargetId) nextTick(() => resolveQuoteLookup())
+  }
+)
+
+watch(
   () => props.messages,
   (newList, oldList = []) => {
     const newLen = newList.length
     const oldLen = oldList.length
     const newOldestId = newLen ? newList[0].id : ''
-    const olderPrepended = !!lastOldestId && newOldestId && newOldestId !== lastOldestId
-      && newList.some(m => m.id === lastOldestId) && newLen > oldLen
 
-    if (!isReady.value) {
+    if (!hasInitializedPosition) {
+      if (awaitingCatchup && newOldestId === lastOldestId && props.isLoadingMore) {
+        recomputeUnreadFromLastSeen()
+        return
+      }
       lastOldestId = newOldestId
+      if (newLen > 0) {
+        nextTick(() => {
+          if (awaitingCatchup) awaitingCatchup = false
+          applyInitialScrollPosition()
+          adjustMetaOverflow()
+          if (quoteLookupTargetId) nextTick(() => resolveQuoteLookup())
+        })
+      }
       return
     }
 
-    if (olderPrepended) {
-      const el = chatMessagesRef.value
-      if (el) {
-        const anchorEl = el.querySelector(`[data-mid="${CSS.escape(lastOldestId)}"]`)
-        scrollAnchor = anchorEl
-          ? { id: lastOldestId, prevOffset: anchorEl.offsetTop, prevScrollTop: el.scrollTop }
-          : null
+    const olderPrepended = !!lastOldestId && newOldestId && newOldestId !== lastOldestId
+      && newList.some(m => m.id === lastOldestId) && newLen > oldLen
+    const topTrimmed = !!lastOldestId && newOldestId && newOldestId !== lastOldestId
+      && !olderPrepended && oldList.some(m => m.id === newOldestId)
+
+    const el = chatMessagesRef.value
+    scrollAnchor = null
+    if (el && (olderPrepended || topTrimmed)) {
+      const anchorId = olderPrepended ? lastOldestId : newOldestId
+      const anchorEl = el.querySelector(`[data-mid="${CSS.escape(anchorId)}"]`)
+      if (anchorEl) {
+        scrollAnchor = { id: anchorId, prevOffset: getItemTop(el, anchorEl), prevScrollTop: el.scrollTop }
       }
     }
 
+    const oldIds = new Set(oldList.map(m => m.id))
+    const previousNewest = oldList[oldList.length - 1]
+    const newestTime = previousNewest ? getMessageTimestamp(previousNewest) : -Infinity
+    const newlyAppended = !olderPrepended
+      ? newList.filter(m => !oldIds.has(m.id) && getMessageTimestamp(m) >= newestTime)
+      : []
+    const ownConfirmed = pendingOwnScroll && props.currentUserId
+      && newlyAppended.some(m => m.userId === props.currentUserId)
+    // 只有上一条最新消息已经看过（未读为 0）且仍停在最新位置、页面可见时才跟随；
+    // 有未读（包括在历史位置看不到下面的消息）时不自动拉到底。
+    const autoFollowIncoming = !ownConfirmed && newlyAppended.length > 0
+      && unreadCount.value === 0 && isAtBottom() && isPageVisible()
+
     nextTick().then(() => {
-      const el = chatMessagesRef.value
-      if (olderPrepended && el && scrollAnchor) {
-        const anchorEl = el.querySelector(`[data-mid="${CSS.escape(scrollAnchor.id)}"]`)
+      const container = chatMessagesRef.value
+      if (ownConfirmed || autoFollowIncoming) {
+        if (ownConfirmed) pendingOwnScroll = false
+        if (container) container.scrollTop = container.scrollHeight
+        if (newLen) markMessageSeen(newList[newLen - 1])
+        unreadCount.value = 0
+        isNearBottom.value = true
+      } else if (container && scrollAnchor) {
+        const anchorEl = container.querySelector(`[data-mid="${CSS.escape(scrollAnchor.id)}"]`)
         if (anchorEl) {
-          const delta = anchorEl.offsetTop - scrollAnchor.prevOffset
-          el.scrollTop = scrollAnchor.prevScrollTop + delta
+          const delta = getItemTop(container, anchorEl) - scrollAnchor.prevOffset
+          container.scrollTop = Math.max(0, scrollAnchor.prevScrollTop + delta)
         }
         scrollAnchor = null
-      } else if (autoScrollPending.value) {
-        if (el) el.scrollTop = el.scrollHeight
-        lastSeenMessageId.value = newList[newList.length - 1]?.id || ''
-        try { localStorage.setItem(SEEN_MESSAGE_KEY, lastSeenMessageId.value) } catch {}
-        unreadCount.value = 0
-      } else if (newLen > oldLen && !olderPrepended) {
-        unreadCount.value += (newLen - oldLen)
+        isNearBottom.value = isAtBottom()
+        recomputeUnreadFromLastSeen()
+      } else {
+        isNearBottom.value = isAtBottom()
+        recomputeUnreadFromLastSeen()
       }
       lastOldestId = newOldestId
       adjustMetaOverflow()
+      if (quoteLookupTargetId) nextTick(() => resolveQuoteLookup())
     })
   },
   { deep: false }
@@ -867,7 +1474,7 @@ watch(
 
 watch(
   () => props.profiles,
-  () => adjustMetaOverflow(),
+  () => adjustMetaOverflow(true),
   { deep: true }
 )
 
@@ -883,6 +1490,72 @@ defineExpose({ scrollChatToBottom, jumpToBottom })
   min-height: 420px;
   height: 100%;
   position: relative;
+}
+.chat-moderation-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+  padding-right: 2.5rem;
+}
+.chat-moderation-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.28rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.chat-moderation-btn:hover:not(:disabled) {
+  background: rgba(57, 197, 187, 0.2);
+  border-color: rgba(57, 197, 187, 0.45);
+  color: #fff;
+}
+.chat-moderation-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.chat-moderation-danger {
+  color: #ffc2c2;
+  border-color: rgba(244, 67, 54, 0.35);
+  background: rgba(244, 67, 54, 0.12);
+}
+.chat-batch-count {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.7);
+}
+.chat-batch-check {
+  position: absolute;
+  left: 0;
+  top: 0.15rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  z-index: 3;
+  cursor: pointer;
+}
+.chat-batch-check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #39c5bb;
+  cursor: pointer;
+}
+.chat-messages.chat-batch-mode .chat-message-item {
+  padding-left: 24px;
+}
+.chat-message-item.chat-batch-selected {
+  background: rgba(57, 197, 187, 0.12);
+  border-radius: 6px;
 }
 .chat-popout-floating-btn {
   position: absolute;
@@ -978,9 +1651,11 @@ defineExpose({ scrollChatToBottom, jumpToBottom })
   display: flex;
 }
 .chat-messages {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-anchor: none;
   padding: 0.8rem;
   display: flex;
   flex-direction: column;
@@ -1139,6 +1814,20 @@ defineExpose({ scrollChatToBottom, jumpToBottom })
 }
 .chat-message-item:hover .chat-message-actions { opacity: 1; }
 .chat-message-item.chat-pending { opacity: 0.75; }
+.chat-message-item.chat-message-highlight {
+  border-radius: 6px;
+  animation: chat-quote-highlight 1.5s ease-out;
+}
+@keyframes chat-quote-highlight {
+  0% {
+    background: rgba(57, 197, 187, 0.38);
+    box-shadow: 0 0 0 1px rgba(57, 197, 187, 0.65);
+  }
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 1px rgba(57, 197, 187, 0);
+  }
+}
 .chat-pending-status {
   flex-shrink: 0;
   color: rgba(255, 255, 255, 0.45);
@@ -1166,20 +1855,32 @@ defineExpose({ scrollChatToBottom, jumpToBottom })
 }
 .chat-reply-quote {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.35rem;
   max-width: 240px;
   margin: 0 0 0.2rem;
   padding: 0.22rem 0.5rem;
   border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-left: 2px solid rgba(57, 197, 187, 0.55);
-  background: rgba(0, 0, 0, 0.22);
+  background: rgba(0, 0, 0, 0.34);
   font-size: 0.74rem;
   line-height: 1.4;
   color: rgba(255, 255, 255, 0.55);
   overflow: hidden;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
 }
-.chat-message-group.own .chat-reply-quote { background: rgba(0, 0, 0, 0.14); }
+.chat-reply-quote:hover {
+  background: rgba(0, 0, 0, 0.42);
+  border-color: rgba(57, 197, 187, 0.4);
+}
+.chat-reply-quote:focus-visible {
+  outline: 2px solid rgba(57, 197, 187, 0.6);
+  outline-offset: 1px;
+}
+.chat-message-group.own .chat-reply-quote { background: rgba(0, 0, 0, 0.28); }
+.chat-message-group.own .chat-reply-quote:hover { background: rgba(0, 0, 0, 0.36); }
 .chat-reply-quote-name {
   flex-shrink: 0;
   font-weight: 600;
@@ -1189,6 +1890,125 @@ defineExpose({ scrollChatToBottom, jumpToBottom })
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-reply-quote-missing {
+  border-style: dashed;
+  border-left-style: dashed;
+  background: rgba(0, 0, 0, 0.26);
+}
+.chat-reply-quote-missing .chat-reply-quote-text { flex: 1; }
+.chat-reply-quote-missing-text { color: rgba(255, 255, 255, 0.62); }
+.chat-reply-quote-missing-hint {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  color: rgba(57, 197, 187, 0.8);
+  opacity: 0.85;
+}
+.chat-reply-quote-sticker,
+.chat-reply-quote-music,
+.chat-reply-quote-countdown {
+  align-items: center;
+  max-width: 260px;
+}
+.chat-quote-sticker {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+.chat-quote-sticker img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 88px;
+  max-height: 88px;
+  object-fit: contain;
+  border-radius: 6px;
+  opacity: 0.88;
+  filter: brightness(0.9);
+}
+.chat-quote-music {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  max-width: 230px;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.chat-quote-music-cover {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+  opacity: 0.85;
+  filter: brightness(0.85);
+}
+.chat-quote-music-cover-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.4);
+}
+.chat-quote-music-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.chat-quote-music-name {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-quote-music-playlist {
+  font-size: 0.68rem;
+  color: rgba(255, 255, 255, 0.45);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-quote-countdown {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  max-width: 230px;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.chat-quote-countdown-icon {
+  flex-shrink: 0;
+  color: rgba(57, 197, 187, 0.6);
+}
+.chat-quote-countdown-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.chat-quote-countdown-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-quote-countdown-meta {
+  font-size: 0.68rem;
+  color: rgba(255, 255, 255, 0.45);
   white-space: nowrap;
 }
 .chat-replying-bar {
@@ -1234,10 +2054,11 @@ defineExpose({ scrollChatToBottom, jumpToBottom })
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
+  min-width: 32px;
   height: 32px;
-  padding: 0;
-  border-radius: 50%;
+  padding: 0 7px;
+  box-sizing: border-box;
+  border-radius: 999px;
   color: #fff;
   background: rgba(57, 197, 187, 0.88);
   border: 1px solid rgba(57, 197, 187, 0.95);
@@ -1264,6 +2085,14 @@ defineExpose({ scrollChatToBottom, jumpToBottom })
   color: rgba(255, 210, 210, 0.95);
   background: rgba(244, 67, 54, 0.16);
   border: 1px solid rgba(244, 67, 54, 0.28);
+}
+.chat-quote-notice {
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  color: rgba(255, 236, 190, 0.95);
+  background: rgba(255, 193, 7, 0.12);
+  border: 1px solid rgba(255, 193, 7, 0.32);
 }
 .chat-form { display: flex; gap: 0.6rem; align-items: center; }
 .chat-input-wrapper {
@@ -1498,7 +2327,8 @@ defineExpose({ scrollChatToBottom, jumpToBottom })
   cursor: pointer;
   transition: all 0.3s ease;
 }
-.action-btn:hover { background: rgba(255, 255, 255, 0.2); }
+.action-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+.action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .chat-send-btn {
   flex-shrink: 0;
   padding: 0.65rem 1rem;
@@ -1533,6 +2363,9 @@ defineExpose({ scrollChatToBottom, jumpToBottom })
   font-size: 12px;
   font-style: italic;
   line-height: 1.5;
+}
+.chat-delete-btn {
+  color: #ffc2c2;
 }
 .chat-ban-btn {
   color: #ff8f8f;

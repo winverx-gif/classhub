@@ -98,7 +98,7 @@ export const createLoginThrottle = (options: ThrottleOptions = {}) => {
 export const accountThrottle = createLoginThrottle({
   maxFailures: 5,
   label: '这个账号',
-  hint: '忘了密码可以找班主任重置',
+  hint: '忘了密码可以找站长/班主任重置',
 });
 
 /** 网络锁：10 分钟 30 次（阈值放宽，避免学校同一个出口 IP 被误伤） */

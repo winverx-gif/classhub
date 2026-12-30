@@ -230,30 +230,92 @@ export const getMeting = asyncHandler(async (req: Request, res: Response) => {
      * 响应不缓存（no-store），避免浏览器拿着上一个过期地址。
      */
     if (type === 'proxy') {
-      const upstreamBase =
-        process.env.STUDY_NETEASE_PROXY_BASE || 'https://api.qijieya.cn/meting/';
+      // 2026-12-16：同步上游 2b6b0386 的兜底。公共实例时好时坏，
+      // 主源失败 / 超时 / 返回非音频地址时，自动换备用源（默认 qijieya → injahow）。
+      // 2026-12-17：补两个坑。
+      //   1) 查不到音源时公共实例会返回 200 + 空 HTML（不是 302），旧代码把它当成功、
+      //      302 到接口本身，浏览器拿到 HTML 就报「音频加载失败」。现在只看真实音频响应。
+      //   2) 两个公共实例都不行时，最后再走自建 @meting/core；前端不再自己决定用哪个源。
+      const proxyBases = [...new Set([
+        process.env.STUDY_NETEASE_PROXY_BASE || 'https://api.qijieya.cn/meting/',
+        process.env.STUDY_NETEASE_PROXY_FALLBACK_BASE || 'https://api.injahow.cn/meting/',
+      ].filter(Boolean))];
+      // 注意：音频不要因为「歌单来自备用」就反过来先试备用。
+      // qijieya 对 VIP 会给完整版，injahow/自建在没登录态时只给约 30 秒试听（实测《又三郎》720KB）。
+      // 所以始终先试主源，宁可多等几秒，也不要先拿到试听就停。
+      const proxyOrder = proxyBases;
       const params = `?server=${encodeURIComponent(server)}&type=url&id=${encodeURIComponent(id)}&br=${br}`;
 
-      const upstream = await fetch(`${upstreamBase}${params}`, {
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-        redirect: 'follow',
-      });
+      let finalUrl = '';
+      let lastError = '';
+      let sawNoAudio = false;
+      let sawSourceError = false;
+      for (const upstreamBase of proxyOrder) {
+        try {
+          const upstream = await fetch(`${upstreamBase}${params}`, {
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            redirect: 'follow',
+            signal: AbortSignal.timeout(6000),
+          });
 
-      // 立刻释放上游连接，只留一个地址
-      try {
-        await upstream.body?.cancel();
-      } catch {
-        /* 忽略 */
+          // 立刻释放上游连接，只留一个地址
+          try {
+            await upstream.body?.cancel();
+          } catch {
+            /* 忽略 */
+          }
+
+          if (!upstream.ok) {
+            sawSourceError = true;
+            lastError = `${upstreamBase} 返回 ${upstream.status}`;
+            continue;
+          }
+
+          // 正常是 302 到 CDN，fetch 跟随后拿到音频响应；200 + text/html 是「没音源」
+          const contentType = String(upstream.headers.get('content-type') ?? '').toLowerCase();
+          if (!contentType.startsWith('audio/') && !contentType.includes('application/octet-stream')) {
+            sawNoAudio = true;
+            lastError = `${upstreamBase} 没返回音频（${upstream.status} ${contentType || '无 Content-Type'}）`;
+            continue;
+          }
+
+          const candidate = upstream.url;
+          if (!candidate || !/^https?:\/\//.test(candidate)) {
+            sawNoAudio = true;
+            lastError = `${upstreamBase} 没返回音频地址`;
+            continue;
+          }
+
+          finalUrl = candidate;
+          break;
+        } catch (error) {
+          sawSourceError = true;
+          lastError = `${upstreamBase} ${error instanceof Error ? error.message : '请求失败'}`;
+        }
       }
 
-      if (!upstream.ok) {
-        res.status(502).json({ success: false, message: `音频源返回 ${upstream.status}` });
-        return;
+      // 公共实例全部失败 / 没音源时，最后用自建接口兜底（VIP 能拿到时也能播）
+      if (!finalUrl) {
+        try {
+          const selfUrl = await metingService.getSongUrl(server, id, br);
+          if (selfUrl) finalUrl = selfUrl;
+          else {
+            sawNoAudio = true;
+            lastError = `${lastError ? `${lastError}；` : ''}自建接口没给出音频`;
+          }
+        } catch (error) {
+          sawSourceError = true;
+          lastError = `${lastError ? `${lastError}；` : ''}自建接口 ${error instanceof Error ? error.message : '请求失败'}`;
+        }
       }
 
-      const finalUrl = upstream.url;
-      if (!finalUrl || !/^https?:\/\//.test(finalUrl)) {
-        res.status(404).json({ success: false, message: '这首歌暂时取不到音频' });
+      if (!finalUrl) {
+        console.warn('[study] 网易云音频不可用:', lastError);
+        if (sawNoAudio && !sawSourceError) {
+          res.status(404).json({ success: false, message: '这首歌暂时没有可用音频（可能受版权或会员限制）' });
+        } else {
+          res.status(502).json({ success: false, message: `音频源全部不可用：${lastError || '未知错误'}` });
+        }
         return;
       }
 

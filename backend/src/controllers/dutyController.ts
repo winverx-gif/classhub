@@ -5,7 +5,9 @@ import { currentUserOrThrow } from '../middleware/roleGuard';
 
 export const current = asyncHandler(async (req: Request, res: Response) => {
   const groupId = req.query.groupId ? Number(req.query.groupId) : undefined;
-  return ok(res, await dutyService.getCurrentDuty(groupId));
+  // 2026-12-25：可选 weekStart = 要看/编辑的那周周一；不传按本周（首页不受影响）
+  const weekStart = typeof req.query.weekStart === 'string' ? req.query.weekStart : undefined;
+  return ok(res, await dutyService.getCurrentDuty(groupId, weekStart));
 });
 
 export const list = asyncHandler(async (req: Request, res: Response) => {
@@ -40,11 +42,11 @@ export const history = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const applyCurrent = asyncHandler(async (req: Request, res: Response) => {
-  const { groupId } = req.body;
+  const { groupId, startDate } = req.body;
   return ok(
     res,
-    await dutyService.applyDutyForGroup(groupId, currentUserOrThrow(req).id),
-    '本周值日小组已设定，值日公告已发布',
+    await dutyService.applyDutyForGroup(groupId, currentUserOrThrow(req).id, startDate),
+    '值日小组已设定，值日公告已发布',
   );
 });
 
@@ -67,11 +69,12 @@ export const updateSemester = asyncHandler(async (req: Request, res: Response) =
 
 /** 撤销本周值日：值日小组、排班、值日公告一起删掉（2026-09-23 定稿） */
 export const undo = asyncHandler(async (req: Request, res: Response) => {
-  const result = await dutyService.undoRotation(currentUserOrThrow(req).id);
+  const startDate = typeof req.body?.startDate === 'string' ? req.body.startDate : undefined;
+  const result = await dutyService.undoRotation(currentUserOrThrow(req).id, startDate);
   return ok(
     res,
     result,
-    `已撤销本周值日：删除了 ${result.removedRecords} 条值日小组记录、${result.removedAssignments} 条排班、${result.removedAnnouncements} 条值日公告`,
+    `已撤销值日：删除了 ${result.removedRecords} 条值日小组记录、${result.removedAssignments} 条排班、${result.removedAnnouncements} 条值日公告`,
   );
 });
 

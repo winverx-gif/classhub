@@ -37,6 +37,10 @@ export const register = (data: {
 
 export const fetchMe = () => request<User>({ url: '/auth/me', method: 'GET' });
 
+/** 2026-12-25：按活动自动续期（沿用当前凭证换一张新的 7 天 token，不会顶掉当前设备） */
+export const refreshSession = () =>
+  request<{ token: string }>({ url: '/auth/refresh', method: 'POST' });
+
 export const fetchAuthConfig = () => request<AuthConfig>({ url: '/auth/config', method: 'GET' });
 
 /** 学生自己改昵称 / 头像 */

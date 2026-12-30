@@ -15,7 +15,7 @@ import { useCallback, useEffect, useState } from 'react';
 import * as groupService from '../services/groupService';
 import * as scoreService from '../services/scoreService';
 import { getErrorMessage } from '../services/api';
-import { QUICK_REASONS } from '../utils/constants';
+import { QUICK_REASONS, SCORE_ASPECTS } from '../utils/constants';
 import * as scoreReasonService from '../services/scoreReasonService';
 import type { ScoreReason } from '../services/scoreReasonService';
 import QuickReasonButtons from './QuickReasonButtons';
@@ -23,7 +23,7 @@ import StudentPicker from './StudentPicker';
 import { useAuth } from '../hooks/useAuth';
 import { useNotification } from '../hooks/useNotification';
 import TeacherSelector from './TeacherSelector';
-import type { TeacherSubject } from '../types';
+import type { ScoreAspect, TeacherSubject } from '../types';
 
 interface Student {
   id: number;
@@ -41,6 +41,15 @@ interface Props {
   allowNegative?: boolean;
 }
 
+/** 接口拉不到常用事由时的兜底（现在带类型 + 方面，和数据库里的默认 9 条一致） */
+const FALLBACK_REASONS: ScoreReason[] = QUICK_REASONS.map((item, index) => ({
+  id: -(index + 1),
+  text: item.text,
+  sortOrder: index,
+  kind: item.kind,
+  aspect: item.aspect,
+}));
+
 /** 加分 / 减分表单（Fluent Panel 弹出） */
 const ScoreForm = ({ isOpen, onDismiss, onSubmitted, defaultStudentId, allowNegative = true }: Props) => {
   const { hasCap } = useAuth();
@@ -50,22 +59,19 @@ const ScoreForm = ({ isOpen, onDismiss, onSubmitted, defaultStudentId, allowNega
   const [groupId, setGroupId] = useState<number | null>(null);
   const [studentId, setStudentId] = useState<number | null>(defaultStudentId ?? null);
   const [subject, setSubject] = useState<TeacherSubject | null>(null);
+  /** 2026-12-16：这条积分计入周汇总表的哪个方面 */
+  const [aspect, setAspect] = useState<ScoreAspect | null>(null);
   const [value, setValue] = useState<number>(1);
   const [reason, setReason] = useState('');
 
-  /** 常用事由：从接口拿（可随时增删改），拉不到就用内置那几条兑底 */
+  /** 常用事由：从接口拿（可随时增删改），拉不到就用内置那几条兜底 */
   const [reasons, setReasons] = useState<ScoreReason[]>([]);
   const loadReasons = useCallback(async () => {
     try {
       const list = await scoreReasonService.fetchScoreReasons();
-      if (list.length > 0) {
-        setReasons(list);
-      } else {
-        // 2026-10-16：兜底事由补上 kind，一律算「积极」
-        setReasons(QUICK_REASONS.map((text, index) => ({ id: -(index + 1), text, sortOrder: index, kind: 'positive' as const })));
-      }
+      setReasons(list.length > 0 ? list : FALLBACK_REASONS);
     } catch {
-      setReasons(QUICK_REASONS.map((text, index) => ({ id: -(index + 1), text, sortOrder: index, kind: 'positive' as const })));
+      setReasons(FALLBACK_REASONS);
     }
   }, []);
 
@@ -93,8 +99,26 @@ const ScoreForm = ({ isOpen, onDismiss, onSubmitted, defaultStudentId, allowNega
   const reset = () => {
     setStudentId(defaultStudentId ?? null);
     setSubject(null);
+    setAspect(null);
     setValue(1);
     setReason('');
+  };
+
+  /** 点常用事由：填事由，同时把它的方面 / 默认分值带进来（没填默认分就保留当前分值） */
+  const pickReason = (text: string, pickedAspect: ScoreAspect, pickedValue?: number | null) => {
+    setReason(text);
+    setAspect(pickedAspect === 'other' ? null : pickedAspect);
+    if (pickedValue != null) setValue(Math.abs(pickedValue));
+  };
+
+  /** 自己打字时，如果刚好打成一个常用事由，也自动带方面和默认分 */
+  const changeReason = (text: string) => {
+    setReason(text);
+    const found = reasons.find((item) => item.text === text.trim());
+    if (found) {
+      setAspect((found.aspect ?? 'other') === 'other' ? null : found.aspect);
+      if (found.value != null) setValue(Math.abs(found.value));
+    }
   };
 
   const handleSubmit = async (isPositive: boolean) => {
@@ -108,6 +132,10 @@ const ScoreForm = ({ isOpen, onDismiss, onSubmitted, defaultStudentId, allowNega
     }
     if (!reason.trim()) {
       setError('请填写加减分原因');
+      return;
+    }
+    if (!aspect) {
+      setError('请选择这条积分属于哪个方面（纪律 / 卫生 / 课堂 / 学业 / 活动）');
       return;
     }
     // 2026-10-16：积极事由只能加分、消极事由只能扣分（手写的、不在清单里的事由不拦）
@@ -130,6 +158,7 @@ const ScoreForm = ({ isOpen, onDismiss, onSubmitted, defaultStudentId, allowNega
         value: finalValue,
         subject,
         reason: reason.trim(),
+        aspect,
       });
       pushToast(`${finalValue > 0 ? '加分' : '减分'}成功：${finalValue} 分`, 'success');
       reset();
@@ -178,6 +207,16 @@ const ScoreForm = ({ isOpen, onDismiss, onSubmitted, defaultStudentId, allowNega
 
         <TeacherSelector selected={subject} onChange={setSubject} required />
 
+        {/* 2026-12-16：周汇总表的列。常用事由自带方面；手写的事由要在这里选一下。 */}
+        <Dropdown
+          label="方面（计入周汇总表的哪一列）"
+          required
+          placeholder="请选择：纪律 / 卫生 / 课堂 / 学业 / 活动"
+          options={SCORE_ASPECTS.map((item) => ({ key: item.key, text: item.label }))}
+          selectedKey={aspect}
+          onChange={(_e, option) => setAspect((option?.key as ScoreAspect) ?? null)}
+        />
+
         <Stack horizontal verticalAlign="end" tokens={{ childrenGap: 12 }}>
           <SpinButton
             label="分值"
@@ -201,17 +240,18 @@ const ScoreForm = ({ isOpen, onDismiss, onSubmitted, defaultStudentId, allowNega
           multiline
           rows={2}
           value={reason}
-          onChange={(_e, v) => setReason(v ?? '')}
+          onChange={(_e, v) => changeReason(v ?? '')}
           placeholder="例如：课堂积极发言"
         />
 
         <Stack horizontal wrap tokens={{ childrenGap: 8 }}>
           <QuickReasonButtons
             reasons={reasons}
-            onPick={setReason}
+            onPick={pickReason}
             onChanged={loadReasons}
             currentText={reason}
             canManage={hasCap('score:manage')}
+            currentAspect={aspect}
           />
         </Stack>
 

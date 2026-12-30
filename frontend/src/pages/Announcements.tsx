@@ -92,6 +92,7 @@ const Announcements = () => {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [type, setType] = useState<AnnouncementType>('normal');
+  const [pinned, setPinned] = useState(false);
   const [busy, setBusy] = useState(false);
   // 2026-11-25：批量删除
   const [selectMode, setSelectMode] = useState(false);
@@ -152,6 +153,7 @@ const Announcements = () => {
     setEditing(null);
     setTitle('');
     setType('normal');
+    setPinned(false);
     setContent('');
     setPanelOpen(true);
   };
@@ -177,6 +179,7 @@ const Announcements = () => {
     setTitle(item.title);
     setContent(item.content);
     setType(item.type);
+    setPinned(Boolean(item.pinned));
     setPanelOpen(true);
   };
 
@@ -210,9 +213,19 @@ const Announcements = () => {
     setError(null);
     try {
       if (editing) {
-        await announcementService.updateAnnouncement(editing.id, { title: title.trim(), content, type });
+        await announcementService.updateAnnouncement(editing.id, {
+          title: title.trim(),
+          content,
+          type,
+          pinned,
+        });
       } else {
-        await announcementService.createAnnouncement({ title: title.trim(), content, type });
+        await announcementService.createAnnouncement({
+          title: title.trim(),
+          content,
+          type,
+          pinned,
+        });
       }
       setPanelOpen(false);
       await load();
@@ -359,10 +372,42 @@ const Announcements = () => {
                 >
                   {ANNOUNCEMENT_TYPE_LABEL[item.type]}
                 </span>
+                {item.pinned && (
+                  <span
+                    style={{
+                      fontSize: 11,
+                      padding: '2px 8px',
+                      borderRadius: 10,
+                      background: '#b8860b',
+                      color: '#fff',
+                      flexShrink: 0,
+                    }}
+                  >
+                    置顶
+                  </span>
+                )}
               </Stack>
 
-              {!selectMode && canOpenEditor(item.type) && (
+              {!selectMode && (canOpenEditor(item.type) || canManage(item.type)) && (
                 <Stack horizontal tokens={{ childrenGap: 8 }}>
+                  {canManage(item.type) && (
+                    <DefaultButton
+                      text={item.pinned ? '取消置顶' : '置顶'}
+                      title={item.pinned ? '取消置顶' : '固定到公告列表最上面'}
+                      styles={{ root: { height: 28, minWidth: 0 } }}
+                      onClick={async (event) => {
+                        event?.stopPropagation();
+                        try {
+                          await announcementService.updateAnnouncement(item.id, { pinned: !item.pinned });
+                          await load();
+                        } catch (err) {
+                          setError(getErrorMessage(err));
+                        }
+                      }}
+                    />
+                  )}
+                  {canOpenEditor(item.type) && (
+                    <>
                   <DefaultButton
                     text={
                       item.type === 'homework' ? '去布置作业' : item.type === 'duty' ? '去值日安排' : '编辑'
@@ -396,6 +441,8 @@ const Announcements = () => {
                       }
                     }}
                   />
+                    </>
+                  )}
                 </Stack>
               )}
             </Stack>
@@ -452,6 +499,12 @@ const Announcements = () => {
             options={ANNOUNCEMENT_TYPES.filter((t) => canManage(t.key)).map((t) => ({ key: t.key, text: t.text }))}
             selectedKey={type}
             onChange={(_e, option) => handleTypeChange((option?.key as AnnouncementType) ?? 'normal')}
+          />
+
+          <Checkbox
+            label="置顶（固定在公告列表最上面）"
+            checked={pinned}
+            onChange={(_e, checked) => setPinned(Boolean(checked))}
           />
 
           {type === 'normal' && (

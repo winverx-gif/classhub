@@ -248,6 +248,8 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
 
   useSocketEvent('score:updated', bumpRealtime, Boolean(user));
   useSocketEvent('duty:updated', bumpRealtime, Boolean(user));
+  // 2026-12-16：只改了常用事由的「方面」时也刷新排行榜 / 周汇总表
+  useSocketEvent('leaderboard:updated', bumpRealtime, Boolean(user));
 
   const value = useMemo<NotificationContextValue>(
     () => ({

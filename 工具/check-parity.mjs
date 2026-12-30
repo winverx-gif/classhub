@@ -68,6 +68,8 @@ const grabLiteral = (file, name) => {
 for (const [name, grab] of [
   ['INDOOR_DUTY_TYPES', grabArray],
   ['DUTY_ANNOUNCEMENT_FIXED_TEXT', grabLiteral],
+  // 2026-12-16：周汇总表的五个方面，前后端必须一致
+  ['SCORE_ASPECTS', grabArray],
 ]) {
   const fe = grab(FE('src/utils/constants.ts'), name);
   const be = grab(BE('src/utils/constants.ts'), name);

@@ -86,6 +86,8 @@ router.post(
 router.post('/register', validate({ body: registerSchema }), authController.register);
 router.post('/login', validate({ body: loginSchema }), authController.login);
 router.get('/me', authenticate, authController.me);
+// 2026-12-25：按活动自动续期（沿用当前凭证换一张新的 7 天 token，不改 sessionVersion）
+router.post('/refresh', authenticate, authController.refresh);
 router.put('/profile', authenticate, validate({ body: profileSchema }), authController.updateProfile);
 router.put(
   '/password',

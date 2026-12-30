@@ -1,10 +1,12 @@
 import cron from 'node-cron';
+import { Prisma } from '@prisma/client';
 import prisma from '../utils/prisma';
 import { getWeekStart, getSemesterWeekNumber } from '../utils/constants';
 import { emitToAll } from '../socket';
 import { createAnnouncement } from '../services/announcementService';
 import { clearThisWeekSkip, shouldRunAutoSettle } from '../services/scoreService';
 import { getSemesterStart } from '../services/settingService';
+import { buildAwardsSnapshot } from '../services/awardService';
 
 /**
  * 每周五 23:59:59：排行榜存档 + 积分归零
@@ -28,6 +30,10 @@ export const runWeeklyReset = async (operatorId?: number) => {
   const totals = new Map<number, number>();
   scoreRecords.forEach((r) => totals.set(r.userId, (totals.get(r.userId) ?? 0) + r.value));
 
+  // 2026-12-16 深夜：积分清空前先把本轮标兵 / 之星定格，跟着这次存档一起保存。
+  // 必须在 upsert 和 archived 更新之前算，否则这一轮的分已经没了。
+  const awards = await buildAwardsSnapshot({ weekStart, weekNumber: semesterWeek });
+
   const groups = await prisma.group.findMany({
     include: {
       members: { select: { id: true, name: true, studentId: true } },
@@ -39,6 +45,8 @@ export const runWeeklyReset = async (operatorId?: number) => {
     generatedAt: new Date().toISOString(),
     weekStart: weekStart.toISOString(),
     weekNumber: semesterWeek,
+    // AwardSnapshot 是 interface，Prisma 的 InputJsonValue 要求索引签名；写库前转一下即可
+    awards: awards as unknown as Prisma.InputJsonValue,
     groups: groups
       .map((g) => ({
         id: g.id,

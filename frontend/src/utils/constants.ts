@@ -1,4 +1,4 @@
-import type { AnnouncementType, TeacherSubject, UserRole } from '../types';
+import type { AnnouncementType, ScoreAspect, TeacherSubject, UserRole } from '../types';
 
 /** 老师科目列表（下拉选择） */
 export const SUBJECT_OPTIONS: { key: TeacherSubject; text: string }[] = [
@@ -82,7 +82,51 @@ export const ANNOUNCEMENT_TYPE_CAPABILITY: Record<AnnouncementType, string> = {
 /** 作业布置可选科目（9 科，不含「其他」） */
 export const HOMEWORK_SUBJECTS = SUBJECT_OPTIONS.filter((item) => item.key !== 'OTHER');
 
-/** 常用加减分原因（快捷标签） */
-export const QUICK_REASONS = ['课堂积极发言', '作业按时完成', '作业认真完成', '小组合作表现好', '帮助同学', '卫生打扫认真', '上课说话', '作业未交', '违反纪律'];
+/**
+ * 周汇总表的五个方面（2026-12-16）。
+ * 必须与后端 src/utils/constants.ts 里的同名常量一致；工具/check-parity.mjs 会比对。
+ * 另外还有 other = 还没归类的记录（不在这个数组里，但 API 允许）。
+ */
+export const SCORE_ASPECTS = [
+  { key: 'discipline', label: '纪律' },
+  { key: 'hygiene', label: '卫生' },
+  { key: 'classroom', label: '课堂' },
+  { key: 'academic', label: '学业' },
+  { key: 'activity', label: '活动' },
+] as const;
+
+/** 方面中文名；other 统一显示「其他」 */
+export const scoreAspectLabel = (aspect: ScoreAspect | string): string =>
+  aspect === 'other'
+    ? '其他'
+    : SCORE_ASPECTS.find((item) => item.key === aspect)?.label ?? '其他';
+
+/**
+ * 周汇总表星级规则（2026-12-16）：按本周平均分评，**不含基础分**。
+ * 从上往下匹配第一条满足的；都不到就是 1 星。
+ * 8 → 5 星 / 6 → 4 星 / 4 → 3 星 / 2 → 2 星 / 其余 1 星。
+ */
+export const SCORE_STAR_RULES = [
+  { min: 8, stars: 5 },
+  { min: 6, stars: 4 },
+  { min: 4, stars: 3 },
+  { min: 2, stars: 2 },
+] as const;
+
+export const scoreStarLevel = (average: number): number =>
+  SCORE_STAR_RULES.find((rule) => average >= rule.min)?.stars ?? 1;
+
+/** 常用加减分原因（快捷标签）——只在接口拉不到时兜底；真正清单在数据库里 */
+export const QUICK_REASONS: { text: string; kind: 'positive' | 'negative'; aspect: ScoreAspect }[] = [
+  { text: '课堂积极发言', kind: 'positive', aspect: 'classroom' },
+  { text: '作业按时完成', kind: 'positive', aspect: 'academic' },
+  { text: '作业认真完成', kind: 'positive', aspect: 'academic' },
+  { text: '小组合作表现好', kind: 'positive', aspect: 'classroom' },
+  { text: '帮助同学', kind: 'positive', aspect: 'activity' },
+  { text: '卫生打扫认真', kind: 'positive', aspect: 'hygiene' },
+  { text: '上课说话', kind: 'negative', aspect: 'discipline' },
+  { text: '作业未交', kind: 'negative', aspect: 'academic' },
+  { text: '违反纪律', kind: 'negative', aspect: 'discipline' },
+];
 
 export const DEFAULT_PAGE_SIZE = 20;

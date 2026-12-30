@@ -117,12 +117,12 @@ export const CAPABILITY_INFO: Record<
   'student:import': { label: '导入学生名单', description: '批量导入学生名单（会创建学生账号）' },
   'notification:clear': {
     label: '清空全部通知',
-    description: '一键清空班级所有人的通知记录（危险操作，一般只给服主 / 班主任）',
+    description: '一键清空班级所有人的通知记录（危险操作，一般只给站长 / 班主任）',
   },
   // —— 自习室（2026-11-27 新增）——
   'study:moderate': {
     label: '自习室管理',
-    description: '在自习室撤回 / 删除任何人的发言、禁言（封号）与解封；默认只给服主',
+    description: '在自习室撤回 / 删除任何人的发言、禁言（封号）与解封；默认只给站长',
   },
 };
 
@@ -174,7 +174,7 @@ export const capabilityGroup = (capability: string): string | undefined =>
 export const ROLE_OPTIONS: { key: UserRole; text: string; description: string }[] = [
   {
     key: 'SUPER_ADMIN',
-    text: '超级管理员（服主 / 班主任）',
+    text: '超级管理员（站长 / 班主任）',
     description: '网站内所有数据都能修改：学生、小组、积分、公告、作业布置、值日、反馈。',
   },
   {
@@ -298,7 +298,7 @@ export const roleGroupText = (group: RoleGroup, teacher = false): string =>
  * 只是换成更适合老师的说法（老师不可能被叫「积分员 / 课代表 / 小组长」）。
  */
 export const TEACHER_ROLE_LABELS: Record<UserRole, string> = {
-  SUPER_ADMIN: '超级管理员（服主 / 班主任）',
+  SUPER_ADMIN: '超级管理员（站长 / 班主任）',
   ADMIN: '管理员（协助管理）',
   SCORER: '积分管理员',
   ANNOUNCER: '公告管理员',

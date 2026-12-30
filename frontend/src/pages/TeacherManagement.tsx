@@ -193,7 +193,7 @@ const TeacherManagement = () => {
   if (!allowed) {
     return (
       <MessageBar messageBarType={MessageBarType.warning} isMultiline>
-        你没有权限看这一页：<strong>老师账号只有超级管理员（服主 / 班主任）能管理</strong>。
+        你没有权限看这一页：<strong>老师账号只有超级管理员（站长 / 班主任）能管理</strong>。
       </MessageBar>
     );
   }

@@ -14,6 +14,7 @@ const ALLOWED_BEFORE_PASSWORD_CHANGE = [
   '/auth/register',
   '/auth/config',
   '/auth/me',
+  '/auth/refresh',
   // 注意：这个前缀会连带放行 /auth/password/send-code 与 /auth/password/reset
   // —— 忘了密码的同学本来就没法登录，不能拦他
   '/auth/password',

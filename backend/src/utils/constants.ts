@@ -1,4 +1,5 @@
 import { TeacherSubject } from '@prisma/client';
+import type { ScoreAspect } from '../types';
 
 /** 一周的起点（周一 00:00:00） */
 export const getWeekStart = (date: Date = new Date()): Date => {
@@ -44,6 +45,30 @@ export const TEACHER_SUBJECT_LABEL: Record<TeacherSubject, string> = {
   CHEMISTRY: '化学',
   BIOLOGY: '生物',
   OTHER: '其他',
+};
+
+/**
+ * 周汇总表的五个方面（2026-12-16）。
+ * 必须与前端 src/utils/constants.ts 里的同名常量一致；工具/check-parity.mjs 会比对。
+ * 另外还有 other = 还没归类的记录（不在这个数组里，但 API 允许）。
+ */
+export const SCORE_ASPECTS = [
+  { key: 'discipline', label: '纪律' },
+  { key: 'hygiene', label: '卫生' },
+  { key: 'classroom', label: '课堂' },
+  { key: 'academic', label: '学业' },
+  { key: 'activity', label: '活动' },
+] as const;
+
+/** 把来路不明的值收进 ScoreAspect：只认五个方面 + other，否则退回 fallback */
+export const normalizeScoreAspect = (value: unknown, fallback: ScoreAspect = 'other'): ScoreAspect => {
+  if (
+    typeof value === 'string' &&
+    (value === 'other' || SCORE_ASPECTS.some((item) => item.key === value))
+  ) {
+    return value as ScoreAspect;
+  }
+  return fallback;
 };
 
 /** 角色名称统一在 utils/permissions.ts 维护，这里转发出去方便引用 */

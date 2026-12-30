@@ -18,7 +18,7 @@ import { useAuth } from '../hooks/useAuth';
  *
  * 绑定邮箱是**可选**的：
  *   · 绑了 → 忘了密码可以在登录页点「忘记密码」，自己收验证码重置，不用麻烦班主任；
- *   · 不绑 → 一切照常用，忘了密码就找班主任在「学生管理 → 重置密码」处理。
+ *   · 不绑 → 一切照常用，忘了密码就找站长/班主任在「学生管理 → 重置密码」处理。
  *
  * 绑定、换绑、解绑**都要输验证码**（验证码发到对应邮箱）：
  *   · 绑定 / 换绑 → 验证码发到「要绑的那个新邮箱」，证明这邮箱是你的；
@@ -148,7 +148,7 @@ const EmailBinding = () => {
       setUnbinding(false);
       setUnbindCode('');
       setEditing(true);
-      setMessage('已解除绑定。忘了密码时，请找班主任在「学生管理 → 重置密码」帮你重置。');
+      setMessage('已解除绑定。忘了密码时，请找站长/班主任在「学生管理 → 重置密码」帮你重置。');
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -235,7 +235,7 @@ const EmailBinding = () => {
             >
               <Text variant="small" styles={{ root: { color: '#605e5c' } }}>
                 解绑需要验证码：我们已经把 6 位验证码发到 {authService.maskEmail(boundEmail)}，
-                填进下面这一步就能解绑（解绑后就只能找班主任重置密码了）。
+                填进下面这一步就能解绑（解绑后就只能找站长/班主任重置密码了）。
               </Text>
               <Stack horizontal wrap verticalAlign="end" tokens={{ childrenGap: 8 }}>
                 <TextField
